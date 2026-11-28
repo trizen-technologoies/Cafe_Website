@@ -1,30 +1,27 @@
-import { gsap, smallScreen } from '../lib/motion.js';
-
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+import { smallScreen } from '../lib/motion.js';
 
 /**
- * The opening film, steered by scroll. Instead of jumping between frames (which stutters),
- * it plays towards wherever the scroll has got to: faster when far behind, slower as it
- * arrives, and from a reversed copy when the visitor scrolls back up.
+ * The opening film, played one part at a time. A step plays at normal speed from one stop to the
+ * next and comes to rest exactly on the stop's frame. Stepping back plays a reversed copy of the
+ * film, so going back is as smooth as going forward. The two copies are swapped only at a stop,
+ * where both show the same picture (and each has a keyframe there, so the swap never waits).
  */
 export class Film {
-  constructor(holder, fps) {
-    this.fps = fps;
+  constructor(holder, plan) {
+    this.fps = plan.fps;
+    this.frames = plan.frames;
+    this.stops = plan.stops;
+    this.index = 0;
     this.size = smallScreen() ? '-sm' : '';
     this.forward = this.make(`media/hero/film${this.size}.mp4`, 'auto');
     this.backward = this.make(`media/hero/film${this.size}-rev.mp4`, 'metadata');
     holder.append(this.forward, this.backward);
     this.active = this.forward;
     this.forward.classList.add('is-on');
-    this.target = 0;
-    this.busy = false;
-    this.retryAt = 0;
-    this.duration = 0;
-    this.forward.addEventListener('loadedmetadata', () => (this.duration = this.forward.duration));
-    // Start fetching the reversed copy once the forward one is well on its way.
-    this.forward.addEventListener('canplaythrough', () => (this.backward.preload = 'auto'), { once: true });
-    setTimeout(() => (this.backward.preload = 'auto'), 6000);
-    gsap.ticker.add(() => this.tick());
+    // Fetch the reversed copy once the forward one is well on its way.
+    const fetchBackward = () => (this.backward.preload = 'auto');
+    this.forward.addEventListener('canplaythrough', fetchBackward, { once: true });
+    setTimeout(fetchBackward, 5000);
   }
 
   make(src, preload) {
@@ -40,29 +37,6 @@ export class Film {
     return video;
   }
 
-  /** Where the film is now, in seconds from the start, whichever copy is playing. */
-  get time() {
-    return this.active === this.forward ? this.forward.currentTime : this.duration - this.backward.currentTime;
-  }
-
-  seek(seconds) {
-    this.target = clamp(seconds, 0, Math.max(0, this.duration - 0.5 / this.fps));
-  }
-
-  /**
-   * Goes straight to a moment a frame or two away instead of playing there. Used where the
-   * film cuts between shots behind an effect (the page turn), so the new shot is already on
-   * screen when the effect reveals it.
-   */
-  jumpTo(seconds) {
-    this.seek(seconds);
-    const video = this.active;
-    const gap = Math.abs(this.target - this.time);
-    if (this.busy || !this.duration || video.seeking || gap < 0.5 / this.fps || gap > 3 / this.fps) return;
-    video.pause();
-    video.currentTime = video === this.forward ? this.target : this.duration - this.target;
-  }
-
   /** How much of the forward film has downloaded, from 0 to 1. */
   progress() {
     const video = this.forward;
@@ -70,55 +44,97 @@ export class Film {
     return video.buffered.end(video.buffered.length - 1) / video.duration;
   }
 
-  ready() {
-    if (this.forward.readyState >= 3) return Promise.resolve();
-    return new Promise((resolve) => this.forward.addEventListener('canplay', resolve, { once: true }));
+  /** The moment in a copy of the film at which a frame is on screen (the middle of the frame). */
+  timeOf(frame, video) {
+    const index = video === this.forward ? frame : this.frames - 1 - frame;
+    return (index + 0.5) / this.fps;
   }
 
-  tick() {
-    if (!this.duration || this.busy || document.hidden || performance.now() < this.retryAt) return;
-    const gap = this.target - this.time;
-    const distance = Math.abs(gap);
-    if (distance < 0.5 / this.fps) {
-      if (!this.active.paused) this.active.pause();
-      return;
-    }
-    const want = gap > 0 ? this.forward : this.backward;
-    if (want !== this.active || distance > 6) {
-      this.switchTo(want, distance > 6);
-      return;
-    }
-    const rate = clamp(distance * 2.6, 0.3, 4);
-    if (Math.abs(want.playbackRate - rate) > 0.06) want.playbackRate = rate;
-    if (want.paused) want.play().catch(() => {});
+  /** The frame of the film on screen now, whichever copy is showing it. */
+  get frame() {
+    const index = Math.floor(this.active.currentTime * this.fps);
+    return this.active === this.forward ? index : this.frames - 1 - index;
   }
 
-  /** Swaps between the forward and reversed copies at the same moment of the film. */
-  async switchTo(want, jump) {
-    this.busy = true;
-    const at = jump ? this.target : this.time;
-    this.active.pause();
-    await new Promise((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(done, 1500);
-      want.addEventListener('seeked', done, { once: true });
-      want.currentTime = want === this.forward ? at : this.duration - at;
-    });
-    if (want.readyState < 2) {
-      // That copy hasn't loaded enough to show a picture yet; stay put and try again shortly.
-      this.retryAt = performance.now() + 400;
-      this.busy = false;
-      return;
-    }
-    want.classList.add('is-on');
-    if (want !== this.active) {
+  /** Plays to the next stop (1) or back to the previous one (-1). Resolves once it is at rest there. */
+  async step(direction) {
+    const from = this.index;
+    const to = from + direction;
+    if (to < 0 || to >= this.stops.length) return false;
+    const video = direction > 0 ? this.forward : this.backward;
+    await this.show(video, this.stops[from]);
+    await this.playTo(video, this.timeOf(this.stops[to], video));
+    this.index = to;
+    return true;
+  }
+
+  /** Puts a copy of the film on screen at a frame, in place of the other copy if need be. */
+  async show(video, frame) {
+    const time = this.timeOf(frame, video);
+    if (this.active === video && Math.abs(video.currentTime - time) < 0.5 / this.fps) return;
+    await whenReady(video);
+    await seek(video, time);
+    if (video !== this.active) {
       const previous = this.active;
+      video.classList.add('is-on');
       requestAnimationFrame(() => previous.classList.remove('is-on'));
+      this.active = video;
     }
-    this.active = want;
-    this.busy = false;
   }
+
+  /** Plays at normal speed until just before `target`, then pauses and lands exactly on it. */
+  playTo(video, target) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(safety);
+        video.pause();
+        seek(video, target).then(resolve);
+      };
+      // Pause on the frame before the stop, then step onto the stop itself: a forward move of one
+      // frame, which never shows anything beyond it (each stop is a few frames before a cut).
+      const watchFrames = 'requestVideoFrameCallback' in video;
+      const early = (watchFrames ? 1.6 : 1) / this.fps;
+      const check = (now, frame) => {
+        if (finished) return;
+        const time = frame ? frame.mediaTime : video.currentTime;
+        if (time >= target - early || video.ended) finish();
+        else if (watchFrames) video.requestVideoFrameCallback(check);
+        else requestAnimationFrame(() => check());
+      };
+      // If playback stalls (a hidden tab, a slow connection), land on the stop regardless.
+      const safety = setTimeout(finish, (target - video.currentTime) * 1000 + 4000);
+      video.playbackRate = 1;
+      video.play().then(
+        () => (watchFrames ? video.requestVideoFrameCallback(check) : requestAnimationFrame(() => check())),
+        finish, // playing refused (a power-saving mode, say): jump straight to the stop instead
+      );
+    });
+  }
+}
+
+function whenReady(video) {
+  if (video.readyState >= 2) return Promise.resolve();
+  video.preload = 'auto';
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 6000);
+    video.addEventListener('loadeddata', () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
+}
+
+function seek(video, time) {
+  return new Promise((resolve) => {
+    if (Math.abs(video.currentTime - time) < 1e-3 && !video.seeking) return resolve();
+    const timer = setTimeout(resolve, 1500);
+    video.addEventListener('seeked', () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+    video.currentTime = time;
+  });
 }

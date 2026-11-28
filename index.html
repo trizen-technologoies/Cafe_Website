@@ -53,65 +53,9 @@
           <div class="hero__frame" data-frame>
             <img class="hero__poster" data-poster src="media/hero/rest-0.webp" alt="" />
             <div class="hero__videos" data-videos></div>
-            <div class="hero__space" data-space>
-              <div class="ink" data-ink></div>
-              <div class="hero__turn" data-turn></div>
-            </div>
           </div>
-
-          <canvas class="fx fx--rain" data-rain aria-hidden="true"></canvas>
-          <canvas class="fx fx--motes" data-motes aria-hidden="true"></canvas>
-          <div class="fx fx--mist" data-mist aria-hidden="true"><i></i><i></i></div>
-          <div class="fx fx--flare" data-flare aria-hidden="true"><i></i></div>
-          <div class="fx fx--shade" data-shade aria-hidden="true"></div>
           <div class="fx fx--vignette" aria-hidden="true"></div>
-
           <div class="hero__copy" data-copy aria-live="polite"></div>
-
-          <div class="card" data-card aria-hidden="true">
-            <div class="card__book" data-card-book>
-              <div class="card__page">
-                <h3>Bakes</h3>
-                <ul>
-                  <li><span>Cardamom bun</span><em>3.80</em></li>
-                  <li><span>Almond croissant</span><em>3.90</em></li>
-                </ul>
-                <h3>All day</h3>
-                <ul>
-                  <li><span>Eggs on sourdough, brown butter</span><em>9.50</em></li>
-                  <li><span>Bacon bap, house ketchup</span><em>8.00</em></li>
-                  <li><span>Soup of the evening</span><em>7.50</em></li>
-                </ul>
-                <p class="card__sign">Until the morrow.</p>
-              </div>
-              <div class="card__cover" data-card-cover>
-                <div class="card__front">
-                  <span class="card__mark" data-card-mark>MORROW</span>
-                  <span class="card__sub" data-card-mark>Evening menu</span>
-                </div>
-                <div class="card__page card__back">
-                  <p class="label">This evening</p>
-                  <h3>Coffee</h3>
-                  <ul>
-                    <li><span>Flat white</span><em>3.60</em></li>
-                    <li><span>Cortado</span><em>3.40</em></li>
-                    <li><span>Filter, Kenya Gichathaini</span><em>4.20</em></li>
-                    <li><span>Cardamom latte</span><em>4.10</em></li>
-                  </ul>
-                  <h3>Tea &amp; chai</h3>
-                  <ul>
-                    <li><span>Masala chai, made in the pan</span><em>3.80</em></li>
-                    <li><span>Earl Grey, loose leaf</span><em>3.20</em></li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-            <div class="card__actions" data-card-actions>
-              <a class="button button--light" href="#menu" data-release="#menu" data-magnetic><span>See the full menu</span></a>
-              <a class="link link--light" href="#reserve" data-release="#reserve">Book a table</a>
-            </div>
-          </div>
-
           <div class="hero__ui">
             <button class="hero__skip" type="button" data-skip-hero>Skip to the menu</button>
           </div>
@@ -199,24 +143,8 @@
             <tbody></tbody>
           </table>
         </div>
-        <div class="visit__map" aria-hidden="true">
-          <svg viewBox="0 0 600 520" data-map>
-            <g class="map__blocks">
-              <path d="M20 40h170v120H20zM230 40h150v120H230zM420 40h160v120H420zM20 200h170v130H20zM420 200h160v130H420zM20 370h170v120H20zM230 370h150v120H230zM420 370h160v120H420z" />
-            </g>
-            <g class="map__streets">
-              <path d="M0 180h600M0 350h600M210 0v520M400 0v520" />
-            </g>
-            <path class="map__route" d="M60 520V350h150v-170h190" />
-            <g class="map__pin" transform="translate(400 180)">
-              <circle r="34" class="map__pulse" />
-              <circle r="9" />
-            </g>
-            <text x="420" y="171" class="map__label">Morrow</text>
-            <text x="16" y="345" class="map__street">Larkspur Row</text>
-            <text x="216" y="510" class="map__street map__street--v">Ashdown Street</text>
-          </svg>
-        </div>
+        <!-- A map of the real streets around Bond Street, built by scripts/build_map.py and loaded as the section nears. -->
+        <div class="visit__map" data-map></div>
       </section>
 
       <section class="close" id="trizen" data-tone="light" aria-label="Built by Trizen">

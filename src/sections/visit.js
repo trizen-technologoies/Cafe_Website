@@ -29,13 +29,33 @@ export function initVisit(root) {
   update();
   setInterval(update, 60000);
 
-  const route = root.querySelector('.map__route');
-  const length = route.getTotalLength();
-  gsap.set(route, { strokeDasharray: length, strokeDashoffset: length });
-  ScrollTrigger.create({
-    trigger: root,
-    start: 'top 65%',
-    once: true,
-    onEnter: () => gsap.to(route, { strokeDashoffset: 0, duration: 2.4, ease: 'power2.inOut' }),
-  });
+  loadMap(root.querySelector('[data-map]'), root);
+}
+
+/**
+ * The map is about 110 KB of real streets, so it is fetched only as the section comes near, then
+ * the walk from the station draws itself in once the section is in view.
+ */
+function loadMap(holder, root) {
+  const load = async () => {
+    const [streets, walk] = await Promise.all(
+      ['media/map/map.svg', 'media/map/map-route.svg'].map((file) => fetch(file).then((response) => response.text())),
+    );
+    holder.innerHTML = streets + walk;
+    const routes = holder.querySelectorAll('.map__route');
+    const length = routes[0].getTotalLength();
+    gsap.set(routes, { strokeDasharray: length, strokeDashoffset: length });
+    ScrollTrigger.create({
+      trigger: root,
+      start: 'top 65%',
+      once: true,
+      onEnter: () => gsap.to(routes, { strokeDashoffset: 0, duration: 2.6, ease: 'power2.inOut' }),
+    });
+  };
+  const near = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    near.disconnect();
+    load();
+  }, { rootMargin: '1200px 0px' });
+  near.observe(holder);
 }

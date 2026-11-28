@@ -515,32 +515,31 @@ em {
 
 /* ---------- Hero ---------- */
 
-/* The hero is as tall as the walk in; the film stays pinned to the screen while you scroll it. */
+/* One screen: the film moves on one part at a time and the page waits (see src/hero/hero.js). */
 .hero {
   position: relative;
-  height: calc(var(--hero-length, 2000) * 1vh + 100vh);
+  height: 100vh;
+  height: 100svh;
   overflow: clip;
   background: var(--night);
 }
 
 .hero__stage {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
+  position: relative;
+  height: 100%;
   overflow: hidden;
 }
 
-/* The film always covers the screen; overlays inside it share its exact coordinates. */
+/* The film always covers the stage (the screen, less the solid bar on phones). On a screen narrower
+   than the film the frame is wider than the stage, and the hero slides it to keep the subject in
+   view; GSAP centres it, as it owns the frame's transform. */
 .hero__frame {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(100vw, 177.78vh);
-  height: max(56.25vw, 100vh);
-  width: max(100vw, 177.78svh);
-  height: max(56.25vw, 100svh);
-  translate: -50% -50%;
+  height: 100%;
+  width: max(100%, calc((100vh - var(--bar, 0px)) * 1.7778));
+  width: max(100%, calc((100svh - var(--bar, 0px)) * 1.7778));
   will-change: transform;
 }
 
@@ -561,16 +560,10 @@ em {
   opacity: 1;
 }
 
-.hero__space,
-.hero__turn,
 .ink {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-
-.hero__turn {
-  perspective: 2600px;
 }
 
 .ink__page {
@@ -600,88 +593,6 @@ em {
   border-bottom: 2px solid rgba(40, 28, 19, 0.32);
 }
 
-/* The page turn. */
-.turn__half {
-  position: absolute;
-  top: 0;
-  width: 50%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.turn__half--left {
-  left: 0;
-}
-
-.turn__half--right {
-  left: 50%;
-}
-
-.turn__inner {
-  position: absolute;
-  top: 0;
-  width: 200%;
-  height: 100%;
-}
-
-.turn__half--left .turn__inner {
-  left: 0;
-}
-
-.turn__half--right .turn__inner {
-  left: -100%;
-}
-
-.turn__inner canvas {
-  width: 100%;
-  height: 100%;
-}
-
-.turn__inner .ink {
-  position: absolute;
-  inset: 0;
-}
-
-.turn__leaf {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 50%;
-  height: 100%;
-  transform-origin: 0 50%;
-  transform-style: preserve-3d;
-}
-
-.turn__leaf .turn__half {
-  left: 0;
-  width: 100%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.turn__face--back {
-  transform: rotateY(180deg);
-}
-
-.turn__shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.1) 45%, rgba(255, 240, 220, 0.08));
-  opacity: 0;
-  will-change: opacity;
-}
-
-.turn__shadow {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 50%;
-  height: 100%;
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.65), transparent 70%);
-  opacity: 0;
-  will-change: opacity;
-}
-
 /* Effects layered over the film. */
 .fx {
   position: absolute;
@@ -689,49 +600,6 @@ em {
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-.fx--mist {
-  overflow: hidden;
-}
-
-/* Nothing over the film uses a blend mode: a blend mode makes the browser redraw everything
-   beneath it on every frame of video, which stutters on laptop graphics. Light is drawn as light
-   on transparency instead, which looks the same. Layers that move or fade on every frame get their
-   own compositing layer (will-change), so the graphics chip moves them instead of repainting them. */
-.fx--mist i {
-  position: absolute;
-  inset: -15%;
-  background-position: center;
-  background-size: cover;
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-.fx--mist i + i {
-  transform: scaleX(-1);
-  background-position: 30% 60%;
-}
-
-.fx--flare i {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  width: 95vmax;
-  height: 95vmax;
-  translate: -50% -50%;
-  border-radius: 50%;
-  /* Whiter at the centre than the light itself: a plain blend doesn't brighten what is already
-     bright the way a 'screen' blend did, so the colour makes up the difference. */
-  background: radial-gradient(circle, rgba(255, 252, 238, 1) 0%, rgba(255, 228, 182, 0.84) 22%, rgba(244, 172, 98, 0.3) 48%, transparent 68%);
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-.fx--shade {
-  background: #0a0806;
-  opacity: 0;
-  will-change: opacity;
 }
 
 .fx--vignette {
@@ -854,157 +722,18 @@ em {
   color: var(--cream);
 }
 
-.hero__ui {
-  transition: opacity 0.6s;
-}
-
-.hero.is-menu-open .hero__ui {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* The menu card that lifts off the table. */
-.card {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  perspective: 1800px;
-  pointer-events: none;
-}
-
-.card__book {
-  position: absolute;
-  transform-style: preserve-3d;
-  container-type: size;
-  pointer-events: auto;
-}
-
-.card__page {
-  position: absolute;
-  inset: 0;
-  padding: 9cqh 9cqw;
-  color: var(--ink);
-  background:
-    radial-gradient(ellipse at 80% 10%, rgba(255, 246, 228, 0.9), transparent 60%),
-    linear-gradient(165deg, #f6eedf, #eadcc4);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-}
-
-.card__page::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to right, rgba(60, 40, 20, 0.14), transparent 12%);
-  pointer-events: none;
-}
-
-.card__back::before {
-  background: linear-gradient(to left, rgba(60, 40, 20, 0.14), transparent 12%);
-}
-
-.card__page .label {
-  font-size: 2.6cqw;
-  color: var(--brass);
-  margin-bottom: 4cqh;
-}
-
-.card__page h3 {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 9.6cqw;
-  line-height: 1;
-  margin: 0 0 1.6cqh;
-}
-
-.card__page ul {
-  list-style: none;
-  margin: 0 0 5cqh;
-  padding: 0;
-}
-
-.card__page li {
+/* At the last stop: where to go next. */
+.hero__actions {
   display: flex;
-  justify-content: space-between;
-  gap: 3cqw;
-  padding: 1.3cqh 0;
-  border-bottom: 1px solid var(--line-dark);
-  font-family: var(--serif);
-  font-size: 4.1cqw;
-  line-height: 1.35;
-}
-
-.card__page li em {
-  font-style: normal;
-  font-variant-numeric: lining-nums tabular-nums;
-  color: var(--muted-dark);
-}
-
-.card__sign {
-  position: absolute;
-  right: 9cqw;
-  bottom: 7cqh;
-  font-family: var(--hand);
-  font-size: 7cqw;
-  color: var(--espresso);
-}
-
-.card__cover {
-  position: absolute;
-  inset: 0;
-  transform-origin: 0 50%;
-  transform-style: preserve-3d;
-}
-
-.card__front,
-.card__back {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.card__front {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 3cqh;
-  background:
-    radial-gradient(ellipse at 75% 8%, rgba(255, 246, 228, 0.9), transparent 55%),
-    linear-gradient(165deg, #f5ecdc, #e9dbc1);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-}
-
-.card__back {
-  transform: rotateY(180deg);
-}
-
-.card__mark {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 13cqw;
-  line-height: 1;
-  letter-spacing: 0.2em;
-  margin-right: -0.2em;
-  color: var(--espresso);
-}
-
-.card__sub {
-  font-family: var(--display);
-  font-style: italic;
-  font-size: 7cqw;
-  line-height: 1;
-  color: var(--brass);
-}
-
-.card__actions {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 28px;
-  white-space: nowrap;
+  gap: 18px 30px;
+  margin-top: clamp(24px, 3.4vh, 40px);
   pointer-events: auto;
+}
+
+.hero__actions .link {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 /* ---------- Menu ---------- */
@@ -1633,36 +1362,163 @@ figcaption span {
   color: var(--muted-light);
 }
 
+/* The map: the real streets around Bond Street (scripts/build_map.py), drawn in Morrow's colours.
+   Two layers: the streets, drawn once, and above them the walk and the pulsing pin on a layer of
+   their own, so the pulse never makes the browser redraw the whole map. */
+.visit__map {
+  position: relative;
+  aspect-ratio: 1200 / 1035;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #18120e;
+  box-shadow: 0 0 0 1px var(--line-light), 0 30px 70px rgba(0, 0, 0, 0.35);
+}
+
+/* A soft shade round the inside edge, so the streets settle into the card. */
+.visit__map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 60px rgba(8, 6, 5, 0.55);
+  pointer-events: none;
+}
+
 .visit__map svg {
+  display: block;
   width: 100%;
   height: auto;
 }
 
-.map__blocks path {
-  fill: rgba(247, 241, 230, 0.05);
-  stroke: rgba(247, 241, 230, 0.1);
+.map--route {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
 }
 
-.map__streets path {
-  stroke: rgba(247, 241, 230, 0.16);
-  stroke-width: 26;
+.map__land {
+  fill: #18120e;
+}
+
+.map__green {
+  fill: #20241a;
+}
+
+.map__buildings {
+  fill: #221b16;
+  stroke: rgba(247, 241, 230, 0.07);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.map__road {
   fill: none;
+  stroke: #3a3129;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map__road--primary {
+  stroke: #5a4d40;
+}
+
+.map__road--secondary {
+  stroke: #514539;
+}
+
+.map__road--tertiary,
+.map__road--tertiary_link {
+  stroke: #493e34;
+}
+
+.map__road--pedestrian {
+  stroke: #3f352b;
+}
+
+.map__road--service {
+  stroke: #2f2721;
+}
+
+.map__street,
+.map__place,
+.map__label,
+.map__station text {
+  paint-order: stroke;
+  stroke: #18120e;
+  stroke-linejoin: round;
+}
+
+.map__street {
+  font-family: var(--sans);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  fill: rgba(247, 241, 230, 0.46);
+  stroke-width: 5;
+}
+
+.map__street--cafe {
+  fill: var(--brass-light);
+}
+
+.map__place {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 20px;
+  fill: rgba(247, 241, 230, 0.4);
+  stroke: #20241a;
+  stroke-width: 5;
+}
+
+.map__credit {
+  font-family: var(--sans);
+  font-size: 13px;
+  fill: rgba(247, 241, 230, 0.3);
 }
 
 .map__route {
   fill: none;
   stroke: var(--brass-light);
-  stroke-width: 3;
+  stroke-width: 5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.map__route--glow {
+  stroke: rgba(220, 187, 132, 0.2);
+  stroke-width: 16;
+}
+
+.map__station circle {
+  fill: #18120e;
+  stroke: var(--cream);
+  stroke-width: 3;
+}
+
+.map__station .map__station-dot {
+  fill: var(--cream);
+  stroke: none;
+}
+
+.map__station text {
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  fill: rgba(247, 241, 230, 0.78);
+  stroke-width: 5;
 }
 
 .map__pin circle {
   fill: var(--brass-light);
 }
 
+.map__pin .map__pin-ring {
+  fill: rgba(220, 187, 132, 0.28);
+}
+
 .map__pin .map__pulse {
   fill: rgba(220, 187, 132, 0.18);
+  transform-box: fill-box;
   transform-origin: center;
   animation: ping 2.6s ease-out infinite;
 }
@@ -1680,20 +1536,9 @@ figcaption span {
 
 .map__label {
   font-family: var(--display);
-  font-size: 28px;
+  font-size: 46px;
   fill: var(--cream);
-}
-
-.map__street {
-  font-family: var(--sans);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  fill: rgba(247, 241, 230, 0.45);
-}
-
-.map__street--v {
-  writing-mode: vertical-rl;
+  stroke-width: 7;
 }
 
 /* ---------- Closing ---------- */
@@ -1904,12 +1749,27 @@ figcaption span {
 /* ---------- Smaller screens ---------- */
 
 @media (max-width: 900px) {
-  /* Phones: a slim solid bar all the time, over the film too, with the menu button. */
+  /* Phones: a slim solid bar all the time, with the menu button, and the film starts below it so
+     nothing in the picture (a face at the top of a shot, say) is hidden under the bar. */
+  :root {
+    --bar: 62px;
+  }
+
   .nav,
   .nav[data-solid='true'] {
     grid-template-columns: 1fr auto;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    height: var(--bar);
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .hero__stage {
+    margin-top: var(--bar);
+    height: calc(100% - var(--bar));
+  }
+
+  .hero__copy[data-place='top'] {
+    top: 36px;
   }
 
   .nav::before {
@@ -2001,10 +1861,6 @@ figcaption span {
     grid-template-columns: 1fr;
   }
 
-  .card__actions {
-    flex-direction: column;
-    gap: 16px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

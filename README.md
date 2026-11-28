@@ -13,17 +13,11 @@ npm run preview   # view the finished site
 
 ## How the opening works
 
-The opening is one continuous film of a walk into the café: from above the clouds, down to the street, through the door, past the host and the reservation book, to a table and its menu. The film follows the scroll. Scroll and the camera moves, stop and it rests, scroll up and it goes back. It plays towards the scroll position rather than jumping frame to frame, using a reversed copy of the film for going back, which keeps it smooth. Along the way there are nine stops where the scroll lingers and a line of text appears.
+The opening is one screen and one short film: a man comes in out of the rain, the host welcomes him, the coffee is made and set on the table. The film is used exactly as made, uncut.
 
-Some moments are made in code rather than film, because they react to the visitor:
+It moves on one part at a time. Each flick of the wheel (or swipe, or arrow key) plays the film at normal speed to its next stop, where a line of text appears; flicking back plays it backwards to the previous stop, using a reversed copy of the film so it is just as smooth. Flicks made while a part is playing are ignored. After the last stop, the next flick carries on down the page, and scrolling back up to the top hands the scroll back to the film.
 
-- rain, drifting dust in the lamplight, and the shot turning slightly with the pointer
-- extra cloud and warm light layered over the two places where the film passes through cloud and through the door's light
-- the handwriting in the book, which uses today's date and the next free half hour in London
-- the page turn from the book to the table, which follows the scroll
-- the menu that lifts off the table and opens, which also follows the scroll
-
-How far you scroll for each second of film and at each stop is set at the top of `src/hero/hero.js`.
+The stops are listed in `STOPS` in `scripts/prepare_media.py` (frames of the film), and the words at each stop, and where they sit, in `COPY` at the top of `src/hero/hero.js`. On a phone the film is wider than the screen, so `FOCUS` in the same file says which part of each shot to keep in view. With reduced motion turned on, each stop is shown as a still instead.
 
 ## Where things live
 
@@ -31,37 +25,29 @@ How far you scroll for each second of film and at each stop is set at the top of
 | --- | --- |
 | `index.html` | All the page content |
 | `src/styles/main.css` | Colours, fonts and layout, with the colours and fonts at the top |
-| `src/hero/` | The opening: the stops, the films, the effects, the book and the menu card |
+| `src/hero/` | The opening: the film player, its stops and words, and the rain and handwriting effects |
 | `src/sections/` | The menu, reservations and visit sections |
 | `src/data/menu.js` | Dishes, prices, allergens and opening hours |
-| `media/flow/` | Source films, kept exactly as they came from Google Flow |
+| `media/source/` | The opening film, kept exactly as it came from Gemini, and the OpenStreetMap data for the map |
+| `media/flow/` | The clips of the earlier opening (no longer used) |
 | `media/concept/` | Source stills, kept exactly as they came from ChatGPT |
 | `public/media/` | Web-ready media, generated from `media/` |
 | `scripts/prepare_media.py` | Builds `public/media/` from the sources |
+| `scripts/build_map.py` | Draws the Visit map from the OpenStreetMap data |
 
 ## Changing media
 
-Replace a file in `media/flow` or `media/concept`, then run `npm run media`. This needs ffmpeg, and Python with numpy, Pillow, scipy and scikit-image. It takes about twenty minutes. It:
+Replace `media/source/morrow-hero.mp4` or a file in `media/concept`, then run `npm run media`. This needs ffmpeg, and Python with numpy, Pillow and scipy. It takes about two minutes. It:
 
-- removes the Veo watermark
-- cuts the clips into one film, rendered frame by frame:
-  - the first aerial shot is left inside the cloud and the second comes out of it, so the descent happens once
-  - holds where a clip slowed to a stop are trimmed
-  - shots hand over with morph dissolves: the outgoing shot is zoomed and shifted to sit on the incoming one, then optical flow slides any remaining differences (a turned head, a table seen from a little higher) into place as they blend, so nothing ever shows twice
-  - the camera pushes into the open doorway as warm light fills the lens, and comes out of it inside
-- uses only the part of the door clip without the hand
-- paints out the second shop sign that appears in C3
-- grades the door clips to the same blue-hour colour as the street
-- writes the film forwards and reversed in two sizes, with `film.json` recording where each stop falls
+- removes the Gemini sparkle from the corner of the film. Rather than blurring over it, it measures the sparkle's exact transparency from the film itself and reverses the blend, which gives back the picture underneath
+- writes the film forwards and reversed, in two sizes, with a keyframe on every stop so it can stop and turn round without a wait
+- saves a still of every stop, used while the film loads and with reduced motion
+- writes `film.json`, which tells the site where each stop falls
+- draws the Visit section's map from real OpenStreetMap data for the streets around Bond Street. Morrow is fictional, so Hinde Street is labelled Larkspur Row and the pin sits on its corner; the gold walk from Bond Street station follows the real streets. To change the area or the café's street, see the settings at the top of `scripts/build_map.py`
 
-It rebuilds everything in `public/media` (the favicon sits outside it), so never edit that folder by hand. To check a change to the edit quickly, `python scripts/prepare_media.py --preview <folder>` renders the film at half size in about five minutes, without publishing anything.
+It rebuilds everything in `public/media` (the favicon sits outside it), so never edit that folder by hand.
 
-Some things are measured from particular frames and need updating if those clips change:
-
-- where each clip is cut, and the alignments between neighbouring shots: the edit section at the top of `scripts/prepare_media.py`
-- the second sign's position over time: `SECOND_SIGN` in `scripts/prepare_media.py`
-- the book's pages: `BOOK_PAGES` in `src/hero/hero.js`
-- the menu on the table: `ON_TABLE` in `src/hero/card.js`
+With a different film, update `STOPS` in `scripts/prepare_media.py` (end each part a few frames before a cut, so stopping never flashes the next shot) and `COPY` and `FOCUS` in `src/hero/hero.js`. The sparkle's position is `MARK_X` and `MARK_Y` in the script.
 
 ## Re-skinning for a client
 
