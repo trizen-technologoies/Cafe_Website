@@ -18,7 +18,7 @@ async function start() {
   scrollTo(0, 0);
   startSmoothScroll();
   lockScroll(true);
-  // film.json says where each stop falls in the opening film; it is written by `npm run media`.
+  // film.json describes the opening film's frames (how many, where it cuts); `npm run media` writes it.
   const plan = await fetch('media/hero/film.json').then((response) => response.json());
   const hero = new Hero(document.querySelector('[data-hero]'), plan);
   if (import.meta.env.DEV) window.morrow = hero;

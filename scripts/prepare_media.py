@@ -6,8 +6,8 @@ Sources (never edited):
   media/source/map-osm.json      OpenStreetMap data for the Visit map (see scripts/build_map.py)
 
 Output (rebuilt from scratch each run, never edit by hand):
-  public/media/hero/    the opening film, forwards and reversed, in two sizes; film.json with the
-                        frame of every stop; a still of every stop
+  public/media/hero/    the opening film as a sequence of pictures, one per frame, in two sizes
+                        (frames/ and frames-sm/), and film.json describing it
   public/media/stills/  section photos
   public/media/map/     the Visit section's map: the streets, and the walk and pin above them
 
@@ -25,9 +25,9 @@ The film is used exactly as made: every frame, in order, uncut. Two things are d
   the star's soft one- or two-pixel edge, which compression smeared, is rebuilt from the pixels on
   either side of it. This is done on the video's own brightness and colour planes, each at its own
   resolution, so no colour fringe is left.
-- It is encoded twice, forwards and reversed, so the site can play it backwards as smoothly as
-  forwards, with a keyframe exactly on every stop so it can switch between the two at a stop
-  without any wait.
+- It is saved as one picture per frame. The site draws whichever frame matches the scroll
+  position, which is instant in either direction, where seeking inside a video file is not (that
+  is what makes scrubbed video stutter).
 """
 
 import json
@@ -49,19 +49,14 @@ OUT = ROOT / "public" / "media"
 W, H, FPS = 1920, 1080, 24
 FRAME_BYTES = W * H * 3 // 2  # one yuv420p frame
 
-# Where the film comes to rest, as frames. The film cuts at frames 82, 192, 231 and 288; each stop
-# is the end of a shot, a few frames before its cut, so coming to rest can never flash the next
-# shot. Then the very last frame.
-STOPS = [0, 79, 189, 228, 285, 357]
+# The first frame of each new shot. The site never blends two frames across one of these.
+CUTS = [82, 192, 231, 288]
 
 # A square around the sparkle: left, top and size, all even so the colour samples line up.
 MARK_X, MARK_Y, MARK = 1680, 840, 120
 
-# The video's own colour tags, kept so the picture looks exactly as delivered.
-COLOUR = "setparams=range=tv:colorspace=smpte170m:color_primaries=bt709:color_trc=iec61966-2-1"
-
-# Suffix: width, height, quality (crf) and bitrate ceiling.
-SIZES = {"": (1920, 1080, "18", "9M"), "-sm": (1280, 720, "22", "3500k")}
+# Suffix: frame width and height, and WebP quality. Phones show the film smaller, so get it smaller.
+SIZES = {"": (1440, 810, 70), "-sm": (960, 540, 64)}
 
 
 def ffmpeg(*args, **kwargs):
@@ -194,34 +189,24 @@ def remove_mark(data, mark):
     return frame
 
 
-def encode(raw, count, target, size, reverse):
-    width, height, crf, ceiling = SIZES[size]
-    keys = sorted({(count - 1 - f) if reverse else f for f in STOPS})
+def export_frames(raw, count, folder, size):
+    """Saves every frame of the cleaned film as a numbered WebP picture: 0000.webp, 0001.webp..."""
+    width, height, quality = SIZES[size]
+    folder.mkdir(parents=True, exist_ok=True)
     command = [
         "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-        "-vf", f"scale={width}:{height}:flags=lanczos,{COLOUR}", "-an",
-        "-c:v", "libx264", "-preset", "slow", "-tune", "film", "-crf", crf, "-maxrate", ceiling, "-bufsize", ceiling,
-        "-x264-params", "keyint=48:min-keyint=1",
-        # A keyframe on every stop, named by frame number (times would be rounded).
-        "-force_key_frames", "expr:" + "+".join(f"eq(n,{k})" for k in keys),
-        "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart", str(target),
+        # The film's colours are BT.601, limited range: say so, so they convert to the same RGB.
+        "-vf", f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range=tv",
+        "-c:v", "libwebp", "-quality", str(quality), "-compression_level", "5",
+        "-start_number", "0", str(folder / "%04d.webp"),
     ]
     process = subprocess.Popen(command, stdin=subprocess.PIPE)
     film = np.memmap(raw, np.uint8, "r", shape=(count, FRAME_BYTES))
-    for index in (range(count - 1, -1, -1) if reverse else range(count)):
+    for index in range(count):
         process.stdin.write(film[index].tobytes())
     process.stdin.close()
     if process.wait():
-        raise RuntimeError(f"encoding {target.name} failed")
-
-
-def still_from_raw(raw, count, index, target, width, quality):
-    film = np.memmap(raw, np.uint8, "r", shape=(count, FRAME_BYTES))
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{W}x{H}", "-i", "-",
-         "-vf", f"scale={width}:-2:flags=lanczos:in_color_matrix=bt601:in_range=tv", "-frames:v", "1",
-         "-c:v", "libwebp", "-quality", str(quality), str(target)],
-        input=film[index].tobytes(), check=True)
+        raise RuntimeError(f"saving the frames for {folder.name} failed")
 
 
 def build_hero(hero_dir, work):
@@ -233,16 +218,18 @@ def build_hero(hero_dir, work):
         for data in frames(SOURCE):
             out.write(remove_mark(data, mark).tobytes())
             count += 1
-    print(f"  {count} frames, stops {STOPS}")
-    for size in SIZES:
-        for reverse in (False, True):
-            name = f"film{size}{'-rev' if reverse else ''}.mp4"
-            encode(raw, count, hero_dir / name, size, reverse)
-            print(f"  {name}: {(hero_dir / name).stat().st_size / 1e6:.1f} MB")
-    for index, frame in enumerate(STOPS):
-        still_from_raw(raw, count, frame, hero_dir / f"rest-{index}.webp", 1920, 82)
-        still_from_raw(raw, count, frame, hero_dir / f"rest-{index}-sm.webp", 1280, 80)
-    (hero_dir / "film.json").write_text(json.dumps({"fps": FPS, "frames": count, "stops": STOPS}, indent=2))
+    print(f"  {count} frames, cuts at {CUTS}")
+    for size, (width, height, _) in SIZES.items():
+        folder = hero_dir / f"frames{size}"
+        export_frames(raw, count, folder, size)
+        total = sum(f.stat().st_size for f in folder.iterdir())
+        print(f"  frames{size}: {width}x{height}, {total / 1e6:.1f} MB")
+    (hero_dir / "film.json").write_text(json.dumps({
+        "fps": FPS,
+        "frames": count,
+        "cuts": CUTS,
+        "sizes": {size: [width, height] for size, (width, height, _) in SIZES.items()},
+    }, indent=2))
 
 
 def still(source, target, width, quality=82):

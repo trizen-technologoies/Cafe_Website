@@ -23,8 +23,8 @@ SOURCE = ROOT / "media" / "source" / "map-osm.json"
 SOUTH, WEST, NORTH, EAST = 51.5132, -0.1562, 51.5192, -0.1451
 WIDTH = 1200  # map units across; the height follows from the area's shape
 
-CAFE_STREET = "Hinde Street"        # shown as...
-CAFE_NAME = "Larkspur Row"
+CAFE_STREET = "Hinde Street"        # Morrow's street; too short to name along the road, so its
+CAFE_ADDRESS = "14 Larkspur Row"    # (fictional) address is printed under the pin instead
 CAFE_CORNER = "Mandeville Place"    # the pin sits where the café street meets this one
 STATION = "Bond Street"
 
@@ -158,23 +158,6 @@ def label_path(points):
     return line
 
 
-def extend(line, need, corner):
-    """Fits a name on a short street that meets the café's corner: the line is cut back from the
-    corner, to keep the name clear of the pin, then lengthened straight out from its other end."""
-    if math.dist(line[-1], corner) < math.dist(line[0], corner):
-        line = line[::-1]  # the corner end first
-    (ax, ay), (bx, by) = line[0], line[1]
-    d = math.dist(line[0], line[1]) or 1
-    clear = min(58, d * 0.8)
-    line = [(ax + (bx - ax) / d * clear, ay + (by - ay) / d * clear), *line[1:]]
-    extra = need - length(line)
-    if extra > 0:
-        (cx, cy), (dx, dy) = line[-2], line[-1]
-        d = math.dist(line[-2], line[-1]) or 1
-        line = [*line, (dx + (dx - cx) / d * extra, dy + (dy - cy) / d * extra)]
-    return line
-
-
 def along(line, at, span, step=8):
     """Points every `step` along the stretch of `line` of length `span` centred at fraction `at`."""
     total = length(line)
@@ -269,18 +252,18 @@ def build(out_dir):
             named[name]["pieces"].append([project(p) for p in w["geometry"]])
             if RANK.index(w["tags"]["highway"]) < RANK.index(named[name]["kind"]) if w["tags"]["highway"] in RANK and named[name]["kind"] in RANK else False:
                 named[name]["kind"] = w["tags"]["highway"]
-    order = sorted(named, key=lambda n: (n != CAFE_STREET, RANK.index(named[n]["kind"]) if named[n]["kind"] in RANK else 9,
+    named.pop(CAFE_STREET, None)
+    order = sorted(named, key=lambda n: (RANK.index(named[n]["kind"]) if named[n]["kind"] in RANK else 9,
                                          -max(length(c) for c in chains(named[n]["pieces"]))))
     placed, labels = [], []
+    placed.extend((cafe[0] + dx, cafe[1] + dy) for dx in range(10, 230, 8) for dy in range(-66, 30, 8))
     for name in order:
         if len(labels) >= MAX_LABELS:
             break
-        text = (CAFE_NAME if name == CAFE_STREET else name).upper()
-        size = 17 if name == CAFE_STREET else 15
+        text = name.upper()
+        size = 15
         need = len(text) * size * 0.9 + 40  # spaced capitals: about 0.9 of the size each
         line = max(chains(named[name]["pieces"]), key=length)
-        if name == CAFE_STREET:
-            line = extend(line, need, cafe)  # a short street, but its name must show
         if length(line) < need or any(g and g.startswith(name) for g, _ in greens):
             continue  # too short to name, or a square whose garden is named instead
         line = label_path(line)
@@ -294,7 +277,7 @@ def build(out_dir):
                 continue
             if any(math.dist(q, r) < 34 for q in samples for r in placed):
                 continue
-            if name != CAFE_STREET and (any(math.dist(q, r) < 24 for q in samples for r in walk_points)
+            if (any(math.dist(q, r) < 24 for q in samples for r in walk_points)
                                         or any(math.dist(q, r) < 70 for q in samples for r in (cafe, entrance))):
                 continue
             placed.extend(samples)
@@ -303,7 +286,7 @@ def build(out_dir):
 
     svg.append("<defs>" + "".join(f'<path id="map-street-{i}" d="{path(line)}"/>' for i, (_, _, _, line, _) in enumerate(labels)) + "</defs>")
     for i, (name, text, size, _, at) in enumerate(labels):
-        css = "map__street map__street--cafe" if name == CAFE_STREET else "map__street"
+        css = "map__street"
         svg.append(f'<text class="{css}" font-size="{size}" dy="{size * 0.35:.1f}"><textPath href="#map-street-{i}" '
                    f'startOffset="{at * 100:.0f}%" text-anchor="middle">{text}</textPath></text>')
     for name, green in greens:
@@ -329,7 +312,8 @@ def build(out_dir):
     top.append(f'<g class="map__station" transform="translate({sx:.1f} {sy:.1f})"><circle r="11"/><circle r="4.5" class="map__station-dot"/>'
                f'<text x="20" y="6">Bond Street station</text></g>')
     top.append(f'<g class="map__pin" transform="translate({cafe[0]:.1f} {cafe[1]:.1f})"><circle r="46" class="map__pulse"/>'
-               f'<circle r="16" class="map__pin-ring"/><circle r="8"/><text class="map__label" x="26" y="-20">Morrow</text></g>')
+               f'<circle r="16" class="map__pin-ring"/><circle r="8"/><text class="map__label" x="28" y="-20">Morrow</text>'
+               f'<text class="map__address" x="30" y="16">{CAFE_ADDRESS.upper()}</text></g>')
     top.append("</svg>")
 
     (out_dir / "map.svg").write_text("".join(svg), encoding="utf-8")

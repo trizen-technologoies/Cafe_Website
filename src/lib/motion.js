@@ -13,20 +13,10 @@ export const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matc
 export const smallScreen = () => innerWidth < 900 || innerHeight < 560;
 
 let lenis = null;
-let claimed = () => false;
-
-/**
- * Lets a part of the page take the wheel and touch input for itself (the opening film does, while
- * it is on screen). `test` returns true while it wants them; the page doesn't scroll meanwhile.
- */
-export function claimScroll(test) {
-  claimed = test;
-}
-
 export function startSmoothScroll() {
   history.scrollRestoration = 'manual';
   if (reducedMotion) return;
-  lenis = new Lenis({ lerp: 0.09, wheelMultiplier: 0.9, virtualScroll: () => !claimed() });
+  lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1 });
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((time) => lenis.raf(time * 1000));
   gsap.ticker.lagSmoothing(0);
@@ -40,16 +30,12 @@ export function lockScroll(locked) {
 }
 
 /** Glides to an element, a selector or a scroll position in pixels. */
-export function scrollToTarget(target, { immediate = false, duration = 1.6, onComplete } = {}) {
+export function scrollToTarget(target, { immediate = false, duration = 1.6 } = {}) {
   const element = typeof target === 'string' ? document.querySelector(target) : target;
   if (element == null) return;
-  if (lenis) {
-    lenis.scrollTo(element, { immediate, duration, easing: (t) => 1 - (1 - t) ** 4, force: true, onComplete });
-    return;
-  }
-  if (typeof element === 'number') scrollTo({ top: element, behavior: immediate ? 'auto' : 'smooth' });
+  if (lenis) lenis.scrollTo(element, { immediate, duration, easing: (t) => 1 - (1 - t) ** 4, force: true });
+  else if (typeof element === 'number') scrollTo({ top: element, behavior: immediate ? 'auto' : 'smooth' });
   else element.scrollIntoView({ behavior: immediate ? 'auto' : 'smooth' });
-  if (onComplete) setTimeout(onComplete, immediate ? 0 : 900);
 }
 
 export const scrollY = () => (lenis ? lenis.scroll : window.scrollY);

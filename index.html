@@ -7,7 +7,8 @@
     <meta name="description" content="Morrow is a fictional London café, created as a concept by Trizen Technologies." />
     <meta name="theme-color" content="#0e1014" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="preload" as="image" href="media/hero/rest-0.webp" />
+    <link rel="preload" as="image" href="media/hero/frames/0000.webp" media="(min-width: 900px)" />
+    <link rel="preload" as="image" href="media/hero/frames-sm/0000.webp" media="(max-width: 899px)" />
     <script>
       document.documentElement.classList.add('js');
     </script>
@@ -51,8 +52,8 @@
       <section class="hero" id="top" data-hero aria-label="Arriving at Morrow">
         <div class="hero__stage" data-stage>
           <div class="hero__frame" data-frame>
-            <img class="hero__poster" data-poster src="media/hero/rest-0.webp" alt="" />
-            <div class="hero__videos" data-videos></div>
+            <img class="hero__poster" data-poster alt="" />
+            <canvas class="hero__film" data-film aria-hidden="true"></canvas>
           </div>
           <div class="fx fx--vignette" aria-hidden="true"></div>
           <div class="hero__copy" data-copy aria-live="polite"></div>

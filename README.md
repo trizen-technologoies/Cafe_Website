@@ -13,11 +13,11 @@ npm run preview   # view the finished site
 
 ## How the opening works
 
-The opening is one screen and one short film: a man comes in out of the rain, the host welcomes him, the coffee is made and set on the table. The film is used exactly as made, uncut.
+The opening is one short film, used exactly as made: a man comes in out of the rain, the host welcomes him, the coffee is made and set on the table. It follows the scroll over four screens of scrolling: scroll down and it moves forward, stop and it holds, scroll up and it runs backwards. Then the page carries on to the menu.
 
-It moves on one part at a time. Each flick of the wheel (or swipe, or arrow key) plays the film at normal speed to its next stop, where a line of text appears; flicking back plays it backwards to the previous stop, using a reversed copy of the film so it is just as smooth. Flicks made while a part is playing are ignored. After the last stop, the next flick carries on down the page, and scrolling back up to the top hands the scroll back to the film.
+The film is a sequence of pictures, one per frame, drawn to a canvas (`src/hero/frames.js`). Showing a picture is instant in either direction, where seeking inside a video file is not, so scrubbing stays smooth. Between two frames the canvas blends them, so slow scrolling glides; when the scroll stops, the film settles on a whole frame. Frames load coarse to fine, so the whole film can be scrubbed almost at once and sharpens as it arrives, and only the frames near the current one are decoded, in the background.
 
-The stops are listed in `STOPS` in `scripts/prepare_media.py` (frames of the film), and the words at each stop, and where they sit, in `COPY` at the top of `src/hero/hero.js`. On a phone the film is wider than the screen, so `FOCUS` in the same file says which part of each shot to keep in view. With reduced motion turned on, each stop is shown as a still instead.
+The words over the film, which part of the film each line holds for, and where it sits, are in `COPY` at the top of `src/hero/hero.js`. On a phone the film is wider than the screen, so `FOCUS` in the same file says which part of each shot to keep in view. How many screens the film takes is `--hero-screens` in `src/styles/main.css`. With reduced motion turned on, each line shows a still instead of the moving film.
 
 ## Where things live
 
@@ -40,14 +40,13 @@ The stops are listed in `STOPS` in `scripts/prepare_media.py` (frames of the fil
 Replace `media/source/morrow-hero.mp4` or a file in `media/concept`, then run `npm run media`. This needs ffmpeg, and Python with numpy, Pillow and scipy. It takes about two minutes. It:
 
 - removes the Gemini sparkle from the corner of the film. Rather than blurring over it, it measures the sparkle's exact transparency from the film itself and reverses the blend, which gives back the picture underneath
-- writes the film forwards and reversed, in two sizes, with a keyframe on every stop so it can stop and turn round without a wait
-- saves a still of every stop, used while the film loads and with reduced motion
-- writes `film.json`, which tells the site where each stop falls
+- saves every frame as a WebP picture, in two sizes: 1440 px wide for computers (about 14 MB in all) and 960 px for phones (about 8 MB)
+- writes `film.json`, which tells the site how many frames there are and where the film cuts
 - draws the Visit section's map from real OpenStreetMap data for the streets around Bond Street. Morrow is fictional, so Hinde Street is labelled Larkspur Row and the pin sits on its corner; the gold walk from Bond Street station follows the real streets. To change the area or the café's street, see the settings at the top of `scripts/build_map.py`
 
 It rebuilds everything in `public/media` (the favicon sits outside it), so never edit that folder by hand.
 
-With a different film, update `STOPS` in `scripts/prepare_media.py` (end each part a few frames before a cut, so stopping never flashes the next shot) and `COPY` and `FOCUS` in `src/hero/hero.js`. The sparkle's position is `MARK_X` and `MARK_Y` in the script.
+With a different film, update `CUTS` in `scripts/prepare_media.py` (the first frame of each new shot) and `COPY` and `FOCUS` in `src/hero/hero.js`. The sparkle's position is `MARK_X` and `MARK_Y` in the script.
 
 ## Re-skinning for a client
 

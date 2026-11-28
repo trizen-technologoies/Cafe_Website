@@ -515,18 +515,20 @@ em {
 
 /* ---------- Hero ---------- */
 
-/* One screen: the film moves on one part at a time and the page waits (see src/hero/hero.js). */
+/* The film follows the scroll for four screens while the stage stays pinned (src/hero/hero.js). */
 .hero {
+  --hero-screens: 4;
   position: relative;
-  height: 100vh;
-  height: 100svh;
-  overflow: clip;
+  height: calc(100vh * (var(--hero-screens) + 1));
+  height: calc(100svh * (var(--hero-screens) + 1));
   background: var(--night);
 }
 
 .hero__stage {
-  position: relative;
-  height: 100%;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
   overflow: hidden;
 }
 
@@ -544,20 +546,12 @@ em {
 }
 
 .hero__poster,
-.hero__video {
+.hero__film {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.hero__video {
-  opacity: 0;
-}
-
-.hero__video.is-on {
-  opacity: 1;
 }
 
 .ink {
@@ -1456,8 +1450,16 @@ figcaption span {
   stroke-width: 5;
 }
 
-.map__street--cafe {
+.map__address {
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   fill: var(--brass-light);
+  paint-order: stroke;
+  stroke: #18120e;
+  stroke-width: 6;
+  stroke-linejoin: round;
 }
 
 .map__place {
@@ -1764,8 +1766,9 @@ figcaption span {
   }
 
   .hero__stage {
-    margin-top: var(--bar);
-    height: calc(100% - var(--bar));
+    top: var(--bar);
+    height: calc(100vh - var(--bar));
+    height: calc(100svh - var(--bar));
   }
 
   .hero__copy[data-place='top'] {
