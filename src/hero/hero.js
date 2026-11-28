@@ -23,26 +23,21 @@ const COPY = [
   { from: 291, to: 357, title: 'Your table<br /><em>is ready.</em>', place: 'top', actions: true },
 ];
 
-// On a screen narrower than the film, which part of the picture to keep in view, as a fraction
-// of the film's width, frame by frame.
-const FOCUS = [
-  [0, 0.5], [81, 0.47],
-  [82, 0.56], [150, 0.56], [191, 0.47],
-  [192, 0.55], [230, 0.55],
-  [231, 0.58], [287, 0.58],
-  [288, 0.5], [357, 0.5],
-];
-
-function focusAt(frame) {
-  if (frame <= FOCUS[0][0]) return FOCUS[0][1];
-  for (let i = 1; i < FOCUS.length; i++) {
-    const [f1, v1] = FOCUS[i];
+/**
+ * Which part of the picture to keep in view on a screen narrower than the film, as a fraction of the
+ * film's width. `points` (frame, fraction) come from film.json, where scripts/prepare_media.py also
+ * uses them to cut the upright strip that phones get.
+ */
+function focusAt(points, frame) {
+  if (frame <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [f1, v1] = points[i];
     if (frame <= f1) {
-      const [f0, v0] = FOCUS[i - 1];
+      const [f0, v0] = points[i - 1];
       return f1 - f0 > 1 ? v0 + ((v1 - v0) * (frame - f0)) / (f1 - f0) : v1;
     }
   }
-  return FOCUS.at(-1)[1];
+  return points.at(-1)[1];
 }
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -67,20 +62,21 @@ export class Hero {
     this.movedAt = 0;
     this.shown = -2;
     this.started = false;
-    this.depth = { x: 0, y: 0, tx: 0, ty: 0 };
-    gsap.set(this.frame, { xPercent: -50, yPercent: -50, scale: finePointer && !reducedMotion ? 1.03 : 1 });
+    // With a touch screen the scroll comes in uneven steps from the finger, so the film eases after
+    // it rather than jumping with each one; the mouse wheel is already smoothed (see motion.js).
+    this.glide = finePointer ? 0 : 0.085; // seconds
+    // The film's frame takes the pictures' own shape, so they are drawn at their real size.
+    root.style.setProperty('--film-aspect', this.film.aspect.toFixed(4));
     // Measured on resize only: reading it every frame would make the browser lay out the page each time.
-    const measure = () => (this.frameWidth = this.frame.offsetWidth);
+    const measure = () => {
+      this.frameWidth = this.frame.offsetWidth;
+      this.frameHeight = this.frame.offsetHeight;
+      this.placed = null;
+    };
     measure();
     addEventListener('resize', measure);
-    if (finePointer && !reducedMotion) {
-      this.root.addEventListener('pointermove', (event) => {
-        this.depth.tx = (event.clientX / innerWidth - 0.5) * -12;
-        this.depth.ty = (event.clientY / innerHeight - 0.5) * -8;
-      });
-    }
     this.bindUi();
-    gsap.ticker.add(() => this.tick());
+    gsap.ticker.add((time, delta) => this.tick(delta / 1000));
   }
 
   /* ---------- Arrival ---------- */
@@ -130,17 +126,19 @@ export class Hero {
    * Every frame of the page: follow the scroll with the film, and once the scroll comes to rest,
    * settle onto the nearest whole frame, so the film never rests on a blend of two.
    */
-  tick() {
+  tick(delta) {
     const now = performance.now();
     if (Math.abs(this.target - this.lastTarget) > 1e-4) {
       this.lastTarget = this.target;
       this.movedAt = now;
-      this.position = this.target;
-    } else if (now - this.movedAt > 90) {
-      const whole = Math.round(this.target);
-      this.position += (whole - this.position) * 0.3;
-      if (Math.abs(whole - this.position) < 0.02) this.position = whole;
     }
+    // While the scroll moves, follow it (easing after it on touch); once it rests, settle on the
+    // nearest whole frame.
+    const moving = now - this.movedAt <= 90;
+    const goal = moving ? this.target : Math.round(this.target);
+    const ease = moving ? (this.glide ? 1 - Math.exp(-delta / this.glide) : 1) : 0.3;
+    this.position += (goal - this.position) * ease;
+    if (Math.abs(goal - this.position) < 0.02) this.position = goal;
     const line = this.lineAt(this.position);
     // Without motion, the film shows one still per line rather than moving.
     const frame = reducedMotion && line >= 0 ? COPY[line].to : this.position;
@@ -155,23 +153,21 @@ export class Hero {
   }
 
   /**
-   * On a screen narrower than the film, keep the shot's subject in view; with a mouse, let the
-   * pointer steer the shot a little, as if turning your head.
+   * Centres the film, and on a screen narrower than the film keeps the shot's subject in view. Every
+   * offset lands on a whole screen pixel, so the pictures are drawn crisp rather than between pixels.
+   * (Phones held upright get a strip already centred on the subject, so it just stays centred.)
    */
   follow(frame) {
     const width = this.frameWidth;
     const spare = width - innerWidth;
-    const x = spare > 1 ? clamp((0.5 - focusAt(frame)) * width, -spare / 2, spare / 2) : 0;
-    const d = this.depth;
-    d.x += (d.tx - d.x) * 0.05;
-    d.y += (d.ty - d.y) * 0.05;
-    const nx = Math.round((x + d.x) * 10) / 10;
-    const ny = Math.round(d.y * 10) / 10;
-    if (nx !== this.lastX || ny !== this.lastY) {
-      this.lastX = nx;
-      this.lastY = ny;
-      gsap.set(this.frame, { x: nx, y: ny });
-    }
+    const focus = this.film.size === '-tall' ? 0.5 : focusAt(this.plan.focus, frame);
+    const pan = spare > 1 ? clamp((0.5 - focus) * width, -spare / 2, spare / 2) : 0;
+    const pixel = (value) => Math.round(value * devicePixelRatio) / devicePixelRatio;
+    const x = pixel(-width / 2 + pan);
+    const y = pixel(-this.frameHeight / 2);
+    if (this.placed === `${x},${y}`) return;
+    this.placed = `${x},${y}`;
+    gsap.set(this.frame, { x, y });
   }
 
   /* ---------- Words ---------- */

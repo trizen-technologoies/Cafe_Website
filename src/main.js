@@ -6,7 +6,6 @@ import '@fontsource-variable/inter-tight/wght.css';
 import '@fontsource/la-belle-aurore/400.css';
 import './styles/main.css';
 
-import { filmGrain } from './hero/fx.js';
 import { Hero } from './hero/hero.js';
 import { ScrollTrigger, fontsReady, lockScroll, startSmoothScroll } from './lib/motion.js';
 import { initMenu } from './sections/menu.js';
@@ -24,7 +23,6 @@ async function start() {
   if (import.meta.env.DEV) window.morrow = hero;
   await fontsReady();
 
-  filmGrain();
   initEdition();
   initMenu(document.querySelector('#menu'));
   initReserve(document.querySelector('#reserve'));

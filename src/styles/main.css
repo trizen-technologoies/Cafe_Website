@@ -532,16 +532,17 @@ em {
   overflow: hidden;
 }
 
-/* The film always covers the stage (the screen, less the solid bar on phones). On a screen narrower
-   than the film the frame is wider than the stage, and the hero slides it to keep the subject in
-   view; GSAP centres it, as it owns the frame's transform. */
+/* The film always covers the stage (the screen, less the solid bar on phones), in the shape of its
+   pictures (--film-aspect, set by the hero). On a screen narrower than the film the frame is wider
+   than the stage, and the hero slides it to keep the subject in view; it also centres it, on whole
+   pixels, as it owns the frame's transform. */
 .hero__frame {
   position: absolute;
   left: 50%;
   top: 50%;
   height: 100%;
-  width: max(100%, calc((100vh - var(--bar, 0px)) * 1.7778));
-  width: max(100%, calc((100svh - var(--bar, 0px)) * 1.7778));
+  width: max(100%, calc((100vh - var(--bar, 0px)) * var(--film-aspect, 1.7778)));
+  width: max(100%, calc((100svh - var(--bar, 0px)) * var(--film-aspect, 1.7778)));
   will-change: transform;
 }
 
@@ -1722,27 +1723,7 @@ figcaption span {
   text-decoration: none;
 }
 
-/* ---------- Grain, toast ---------- */
-
-/* Plain transparency, not a blend mode: a blend mode over the film makes the browser redraw
-   everything beneath it on every frame of video, which stutters on laptop graphics. */
-.grain {
-  position: fixed;
-  inset: -50%;
-  z-index: 90;
-  opacity: 0.035;
-  pointer-events: none;
-  animation: grain 0.9s steps(6) infinite;
-}
-
-@keyframes grain {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-6%, 4%); }
-  40% { transform: translate(5%, -7%); }
-  60% { transform: translate(-3%, 8%); }
-  80% { transform: translate(7%, 2%); }
-  100% { transform: translate(0, 0); }
-}
+/* ---------- Toast ---------- */
 
 .toast {
   display: none;
@@ -1867,7 +1848,6 @@ figcaption span {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .grain,
   .visit__status.is-open i,
   .map__pin .map__pulse {
     animation: none;

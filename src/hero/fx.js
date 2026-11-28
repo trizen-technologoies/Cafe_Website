@@ -78,23 +78,3 @@ export class Rain extends CanvasEffect {
     }
   }
 }
-
-/** A fine moving film grain over the whole site. */
-export function filmGrain() {
-  const size = 160;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext('2d');
-  const image = context.createImageData(size, size);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const value = Math.random() * 255;
-    image.data[i] = image.data[i + 1] = image.data[i + 2] = value;
-    image.data[i + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  const grain = document.createElement('div');
-  grain.className = 'grain';
-  grain.setAttribute('aria-hidden', 'true');
-  grain.style.backgroundImage = `url(${canvas.toDataURL('image/png')})`;
-  document.body.append(grain);
-}

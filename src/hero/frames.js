@@ -7,30 +7,51 @@ import { smallScreen } from '../lib/motion.js';
  * from one to the next, so slow scrolling glides instead of ticking from frame to frame (never
  * across a cut, where a blend would show two shots at once).
  *
- * Pictures arrive coarse to fine (every 32nd frame, then every 16th, and so on), so the whole film
- * can be scrubbed roughly almost at once and fills in as it loads. They are kept as compressed file
- * data, and only the frames around the current one are decoded, ahead of time and off the main
- * thread (decoding from file data does that; decoding from an <img> would block the page each time).
+ * Pictures arrive where they are needed first: the frames just ahead of the current one, then the
+ * rest coarse to fine (every 32nd frame, then every 16th, and so on), so the whole film can be
+ * scrubbed roughly almost at once and fills in as it loads. They are kept as compressed file data,
+ * and only the frames around the current one are decoded, ahead of time and off the main thread
+ * (decoding from file data does that; decoding from an <img> would block the page each time).
+ *
+ * Three sets of pictures (see scripts/prepare_media.py): full size for computers, smaller for
+ * small landscape screens, and for a phone held upright an upright strip of the film's full height
+ * that follows the subject, so it shows every pixel the film has there.
  */
+const SETS = {
+  '': { ahead: 16, behind: 8, keep: 26 }, // 1920x1080: about 215 MB decoded at most
+  '-sm': { ahead: 20, behind: 8, keep: 36 },
+  '-tall': { ahead: 20, behind: 8, keep: 36 },
+};
+
+/** Which set of pictures suits this screen. */
+export function filmSize() {
+  if (!smallScreen()) return '';
+  return innerWidth < innerHeight ? '-tall' : '-sm';
+}
+
 export class FilmFrames {
   constructor(canvas, plan) {
     this.canvas = canvas;
     this.count = plan.frames;
     this.cuts = new Set(plan.cuts);
-    this.size = smallScreen() ? '-sm' : '';
+    this.size = filmSize();
     const [width, height] = plan.sizes[this.size];
     canvas.width = width;
     canvas.height = height;
+    this.aspect = width / height;
+    this.set = SETS[this.size];
     this.context = canvas.getContext('2d', { alpha: false });
     this.files = new Array(this.count).fill(null); // each frame's picture, still compressed
     this.decoded = new Map(); // frame -> ImageBitmap, ready to draw
     this.decoding = new Set();
-    this.keep = this.size ? 48 : 34; // decoded frames held at once (about 160 MB at most)
     this.around = 0;
     this.direction = 1;
     this.drawn = '';
     this.order = coarseToFine(this.count);
-    this.first = this.order.slice(0, Math.ceil(this.count / 8) + 1); // every 8th frame: enough to open on
+    this.cursor = 0;
+    this.requested = new Array(this.count).fill(false);
+    // Enough to open on: the first two seconds of film, and every 8th frame after that.
+    this.first = [...new Set([...Array(48).keys(), ...this.order.slice(0, Math.ceil(this.count / 8) + 1)])];
     this.loaded = 0;
     this.load();
   }
@@ -39,12 +60,11 @@ export class FilmFrames {
     return `media/hero/frames${this.size}/${String(frame).padStart(4, '0')}.webp`;
   }
 
-  /** Fetches every picture, a few at a time, coarse to fine. */
+  /** Fetches every picture, a few at a time, those needed soonest first. */
   load() {
-    let next = 0;
     const fetchOne = async () => {
-      while (next < this.order.length) {
-        const frame = this.order[next++];
+      for (let frame = this.nextToFetch(); frame >= 0; frame = this.nextToFetch()) {
+        this.requested[frame] = true;
         try {
           const response = await fetch(this.url(frame));
           if (!response.ok) continue;
@@ -57,6 +77,17 @@ export class FilmFrames {
       }
     };
     for (let i = 0; i < 6; i++) fetchOne();
+  }
+
+  /** The frames just ahead of where you are (and a few behind) first, then the rest coarse to fine. */
+  nextToFetch() {
+    for (let d = 0; d <= 48; d++) {
+      for (const frame of d <= 6 ? [this.around + d * this.direction, this.around - d * this.direction] : [this.around + d * this.direction]) {
+        if (frame >= 0 && frame < this.count && !this.requested[frame]) return frame;
+      }
+    }
+    while (this.cursor < this.order.length && this.requested[this.order[this.cursor]]) this.cursor += 1;
+    return this.cursor < this.order.length ? this.order[this.cursor] : -1;
   }
 
   /** How much of the opening set has arrived, from 0 to 1. */
@@ -119,8 +150,7 @@ export class FilmFrames {
 
   /** Decodes the frames just ahead (and a few behind) in the background, and lets go of the rest. */
   prepare() {
-    const ahead = 20;
-    const behind = 4;
+    const { ahead, behind } = this.set;
     const wanted = [];
     for (let d = 0; d <= ahead; d++) {
       wanted.push(this.around + d * this.direction);
@@ -144,9 +174,9 @@ export class FilmFrames {
   }
 
   trim() {
-    if (this.decoded.size <= this.keep) return;
+    if (this.decoded.size <= this.set.keep) return;
     const far = [...this.decoded.keys()].sort((x, y) => Math.abs(y - this.around) - Math.abs(x - this.around));
-    for (const frame of far.slice(0, this.decoded.size - this.keep)) {
+    for (const frame of far.slice(0, this.decoded.size - this.set.keep)) {
       this.decoded.get(frame).close();
       this.decoded.delete(frame);
     }

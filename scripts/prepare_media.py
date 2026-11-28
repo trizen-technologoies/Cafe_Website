@@ -6,8 +6,10 @@ Sources (never edited):
   media/source/map-osm.json      OpenStreetMap data for the Visit map (see scripts/build_map.py)
 
 Output (rebuilt from scratch each run, never edit by hand):
-  public/media/hero/    the opening film as a sequence of pictures, one per frame, in two sizes
-                        (frames/ and frames-sm/), and film.json describing it
+  public/media/hero/    the opening film as a sequence of pictures, one per frame: frames/ at full
+                        size for computers, frames-sm/ smaller for small landscape screens, and
+                        frames-tall/ an upright strip that follows the subject, for phones held
+                        upright; film.json describing them
   public/media/stills/  section photos
   public/media/map/     the Visit section's map: the streets, and the walk and pin above them
 
@@ -37,6 +39,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 from scipy.ndimage import binary_dilation, distance_transform_edt, gaussian_filter
 
 import build_map
@@ -55,8 +58,49 @@ CUTS = [82, 192, 231, 288]
 # A square around the sparkle: left, top and size, all even so the colour samples line up.
 MARK_X, MARK_Y, MARK = 1680, 840, 120
 
-# Suffix: frame width and height, and WebP quality. Phones show the film smaller, so get it smaller.
-SIZES = {"": (1440, 810, 70), "-sm": (960, 540, 64)}
+# Which part of the picture to keep in view on a screen narrower than the film, as a fraction of the
+# film's width, at these frames (in between, it moves smoothly from one to the next).
+FOCUS = [
+    [0, 0.5], [81, 0.47],
+    [82, 0.56], [150, 0.56], [191, 0.47],
+    [192, 0.55], [230, 0.55],
+    [231, 0.58], [287, 0.58],
+    [288, 0.5], [357, 0.5],
+]
+
+# Suffix: frame width and height, and WebP quality. A "strip" keeps the film's full height and cuts an
+# upright strip from it, centred on FOCUS, so a phone held upright gets every pixel the film has
+# instead of a corner of a smaller picture stretched to fit.
+SIZES = {
+    "": ("whole", 1920, 1080, 70),
+    "-sm": ("whole", 1280, 720, 64),
+    "-tall": ("strip", 648, 1080, 66),
+}
+
+
+# The film opens with black cinema bars (its first 19 frames), then the picture fills in behind them
+# as it brightens. On a computer the bars mostly fall outside the screen, but a phone's upright strip
+# keeps the film's full height and would show them as thick black bands, so the strip starts zoomed
+# just past them and eases back out to the whole picture as the scene brightens.
+OPENING_ZOOM = 1.25        # enough to put the bars (103 px top and bottom) out of the strip
+OPENING_BARS_END = 18      # the last frame with bars
+OPENING_EASE_END = 48      # by here the strip shows the whole height again
+
+
+def opening_zoom(frame):
+    if frame <= OPENING_BARS_END:
+        return OPENING_ZOOM
+    if frame >= OPENING_EASE_END:
+        return 1.0
+    t = (frame - OPENING_BARS_END) / (OPENING_EASE_END - OPENING_BARS_END)
+    return OPENING_ZOOM + (1.0 - OPENING_ZOOM) * t * t * (3 - 2 * t)
+
+
+def focus_at(frame):
+    for (f0, v0), (f1, v1) in zip(FOCUS, FOCUS[1:]):
+        if frame <= f1:
+            return v1 if f1 - f0 <= 1 else v0 + (v1 - v0) * max(0, frame - f0) / (f1 - f0)
+    return FOCUS[-1][1]
 
 
 def ffmpeg(*args, **kwargs):
@@ -189,12 +233,18 @@ def remove_mark(data, mark):
     return frame
 
 
+def resample(plane, box, size):
+    """Enlarges one region of a picture plane (a box in fractional pixels) to `size`."""
+    return np.asarray(Image.fromarray(np.ascontiguousarray(plane)).resize(size, Image.LANCZOS, box=box))
+
+
 def export_frames(raw, count, folder, size):
     """Saves every frame of the cleaned film as a numbered WebP picture: 0000.webp, 0001.webp..."""
-    width, height, quality = SIZES[size]
+    kind, width, height, quality = SIZES[size]
     folder.mkdir(parents=True, exist_ok=True)
+    source = f"{width}x{H}" if kind == "strip" else f"{W}x{H}"
     command = [
-        "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+        "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", source, "-r", str(FPS), "-i", "-",
         # The film's colours are BT.601, limited range: say so, so they convert to the same RGB.
         "-vf", f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range=tv",
         "-c:v", "libwebp", "-quality", str(quality), "-compression_level", "5",
@@ -203,7 +253,24 @@ def export_frames(raw, count, folder, size):
     process = subprocess.Popen(command, stdin=subprocess.PIPE)
     film = np.memmap(raw, np.uint8, "r", shape=(count, FRAME_BYTES))
     for index in range(count):
-        process.stdin.write(film[index].tobytes())
+        if kind == "strip":
+            y, u, v = planes(np.asarray(film[index]))
+            zoom = opening_zoom(index)
+            if zoom > 1.0001:
+                # Zoomed: take a smaller region round the same centre and enlarge it to the strip.
+                cw, ch = width / zoom, H / zoom
+                left = min(max(focus_at(index) * W - cw / 2, 0), W - cw)
+                top = (H - ch) / 2
+                strip = [resample(y, (left, top, left + cw, top + ch), (width, H))]
+                half = (left / 2, top / 2, (left + cw) / 2, (top + ch) / 2)
+                strip += [resample(u, half, (width // 2, H // 2)), resample(v, half, (width // 2, H // 2))]
+            else:
+                # The strip's left edge, on an even pixel so the colour planes line up.
+                left = round(min(max(focus_at(index) * W - width / 2, 0), W - width) / 2) * 2
+                strip = [y[:, left:left + width], u[:, left // 2:(left + width) // 2], v[:, left // 2:(left + width) // 2]]
+            process.stdin.write(b"".join(np.ascontiguousarray(plane).tobytes() for plane in strip))
+        else:
+            process.stdin.write(film[index].tobytes())
     process.stdin.close()
     if process.wait():
         raise RuntimeError(f"saving the frames for {folder.name} failed")
@@ -219,7 +286,7 @@ def build_hero(hero_dir, work):
             out.write(remove_mark(data, mark).tobytes())
             count += 1
     print(f"  {count} frames, cuts at {CUTS}")
-    for size, (width, height, _) in SIZES.items():
+    for size, (_, width, height, _) in SIZES.items():
         folder = hero_dir / f"frames{size}"
         export_frames(raw, count, folder, size)
         total = sum(f.stat().st_size for f in folder.iterdir())
@@ -228,7 +295,8 @@ def build_hero(hero_dir, work):
         "fps": FPS,
         "frames": count,
         "cuts": CUTS,
-        "sizes": {size: [width, height] for size, (width, height, _) in SIZES.items()},
+        "sizes": {size: [width, height] for size, (_, width, height, _) in SIZES.items()},
+        "focus": FOCUS,
     }, indent=2))
 
 
