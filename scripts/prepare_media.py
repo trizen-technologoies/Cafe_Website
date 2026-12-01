@@ -1,15 +1,18 @@
 """Builds every web-ready media file for the Morrow site.
 
 Sources (never edited):
-  media/source/morrow-hero.mp4   the opening film, exactly as downloaded from Gemini
+  media/source/morrow-hero-4k.mp4  the opening film in 4K (3840x2160), as supplied; this is used
+  media/source/morrow-hero.mp4     the same film as first downloaded from Gemini, in 1080p (kept
+                                   for reference)
   media/concept/                 ChatGPT stills for the sections
   media/source/map-osm.json      OpenStreetMap data for the Visit map (see scripts/build_map.py)
 
 Output (rebuilt from scratch each run, never edit by hand):
-  public/media/hero/    the opening film as a sequence of pictures, one per frame: frames/ at full
-                        size for computers, frames-sm/ smaller for small landscape screens, and
-                        frames-tall/ an upright strip that follows the subject, for phones held
-                        upright; film.json describing them
+  public/media/hero/    the opening film as a sequence of pictures, one per frame: frames-4k/ at
+                        full 4K for screens that can show it, frames/ at 1920 for other computers,
+                        frames-sm/ smaller for small landscape screens, and frames-tall/ an upright
+                        strip that follows the subject, for phones held upright; film.json
+                        describing them
   public/media/stills/  section photos
   public/media/map/     the Visit section's map: the streets, and the walk and pin above them
 
@@ -35,28 +38,33 @@ The film is used exactly as made: every frame, in order, uncut. Two things are d
 import json
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import binary_dilation, distance_transform_edt, gaussian_filter
+from scipy.ndimage import binary_dilation, distance_transform_edt, gaussian_filter, label
 
 import build_map
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "media" / "source" / "morrow-hero.mp4"
+SOURCE = ROOT / "media" / "source" / "morrow-hero-4k.mp4"
 CONCEPT = ROOT / "media" / "concept"
 OUT = ROOT / "public" / "media"
 
-W, H, FPS = 1920, 1080, 24
+W, H, FPS = 3840, 2160, 24
 FRAME_BYTES = W * H * 3 // 2  # one yuv420p frame
+# The 4K film's colours are BT.709, limited range. WebP pictures use BT.601, so they are converted.
+COLOURS = "in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=tv"
 
 # The first frame of each new shot. The site never blends two frames across one of these.
 CUTS = [82, 192, 231, 288]
 
 # A square around the sparkle: left, top and size, all even so the colour samples line up.
-MARK_X, MARK_Y, MARK = 1680, 840, 120
+MARK_X, MARK_Y, MARK = 3360, 1680, 240
+# How far either side of the star's outline its edge is rebuilt from the picture around it, and how
+# widely that picture is sampled, in pixels of this film (the 4K upscale softened the edge to about
+# twice the width it had in 1080p).
+SEAM_REACH, SEAM_SIGMA = 2, 1.5
 
 # Which part of the picture to keep in view on a screen narrower than the film, as a fraction of the
 # film's width, at these frames (in between, it moves smoothly from one to the next).
@@ -68,13 +76,15 @@ FOCUS = [
     [288, 0.5], [357, 0.5],
 ]
 
-# Suffix: frame width and height, and WebP quality. A "strip" keeps the film's full height and cuts an
-# upright strip from it, centred on FOCUS, so a phone held upright gets every pixel the film has
-# instead of a corner of a smaller picture stretched to fit.
+# Suffix: frame width and height, and WebP quality. Each screen gets the largest set it can show
+# (see filmSize() in src/hero/frames.js): full 4K for screens over about 2200 pixels across, 1920
+# for other computers. A "strip" cuts an upright strip from the film's height, centred on FOCUS, so a
+# phone held upright gets a sharp picture instead of a corner of a wide one stretched to fit.
 SIZES = {
+    "-4k": ("whole", 3840, 2160, 64),
     "": ("whole", 1920, 1080, 70),
     "-sm": ("whole", 1280, 720, 64),
-    "-tall": ("strip", 648, 1080, 66),
+    "-tall": ("strip", 972, 1620, 66),
 }
 
 
@@ -82,7 +92,7 @@ SIZES = {
 # as it brightens. On a computer the bars mostly fall outside the screen, but a phone's upright strip
 # keeps the film's full height and would show them as thick black bands, so the strip starts zoomed
 # just past them and eases back out to the whole picture as the scene brightens.
-OPENING_ZOOM = 1.25        # enough to put the bars (103 px top and bottom) out of the strip
+OPENING_ZOOM = 1.25        # enough to put the bars (206 px top and bottom) out of the strip
 OPENING_BARS_END = 18      # the last frame with bars
 OPENING_EASE_END = 48      # by here the strip shows the whole height again
 
@@ -152,7 +162,15 @@ def measure_mark(video):
     floor = np.median(np.concatenate([low[:10].ravel(), low[-10:].ravel()]))
     top = np.median(low[MARK // 2 - 10:MARK // 2 + 10, MARK // 2 - 10:MARK // 2 + 10])
     shape = np.clip((low - floor) / (top - floor), 0, 1)
-    core, edge = shape >= 0.97, (shape > 0.03) & (shape < 0.97)
+    # The star itself (the largest bright shape), and its soft edge: a thin band either side of its
+    # outline. Away from the star, faint patches that happen to stay a little bright in every frame
+    # are not the star and are left alone.
+    regions, _ = label(shape > 0.5)
+    star = regions == np.argmax(np.bincount(regions.ravel())[1:]) + 1
+    reach = 2.5 * W / 1920
+    band = (distance_transform_edt(~star) <= reach) & (distance_transform_edt(star) <= reach)
+    shape = np.where(star | band, shape, 0)
+    core, edge = (shape >= 0.97) & star, (shape > 0.03) & (shape < 0.97) & band
 
     # Opacity and white level: the inside of the star near its edge against the picture just outside.
     outside = distance_transform_edt(shape < 0.03)
@@ -178,22 +196,27 @@ def measure_mark(video):
     colour_opacity = np.mean([regress(C[:, k][:, ccore].mean(1), C[:, k][:, cring].mean(1))[0] for k in (0, 1)])
     calpha = np.clip(alpha.reshape(half, 2, half, 2).mean((1, 3)) * colour_opacity / opacity, 0, 0.5)
 
-    seam = binary_dilation(edge, iterations=1)
+    seam = binary_dilation(edge, iterations=SEAM_REACH)
 
-    # What is left after that is a faint outline, the same in every frame: compression smeared the
-    # star's edge, and left a dark halo round it over dark backgrounds. Averaged over every frame the
-    # picture itself cancels out and only that outline remains, so it can be measured and taken away.
-    # It is fainter over bright backgrounds, so it is measured over dark, middling and bright frames.
-    clean = np.array([unblend(f, alpha, white, seam, 1.0) for f in Y], np.float32)
-    detail = clean - gaussian_filter(clean, (0, 3, 3))
+    # What is left after that is faint but the same in every frame: compression smeared the star's
+    # edge, and (in the 4K version) the upscaler changed how the star blends over very dark pictures.
+    # So for every frame, compare the cleaned picture with what the picture around the star suggests
+    # should be there (filled in from outside the star). Averaged over many frames the picture itself
+    # cancels out and only the leftover remains, so it can be measured and taken away. It depends on
+    # how bright the picture is, so it is measured separately for darker and brighter frames.
+    clean = np.array([unblend(f, alpha, white, seam, SEAM_SIGMA) for f in Y], np.float32)
+    outside_star = (~binary_dilation(alpha > 0, iterations=3)).astype(np.float32)
+    sigma = 6 * W / 1920
+    around = gaussian_filter(clean * outside_star, (0, sigma, sigma)) / np.maximum(gaussian_filter(outside_star, sigma), 1e-3)
+    leftover = clean - around
     level = Y.mean((1, 2))
-    bounds = np.percentile(level, [0, 33, 66, 100])
+    bounds = np.percentile(level, np.linspace(0, 100, 7))
     zone = gaussian_filter(binary_dilation(alpha > 0, iterations=4).astype(np.float32), 1.0)
     centres, outlines = [], []
     for low_, high_ in zip(bounds[:-1], bounds[1:]):
         group = (level >= low_) & (level <= high_)
         centres.append(level[group].mean())
-        outlines.append(detail[group].mean(0) * zone)
+        outlines.append(leftover[group].mean(0) * zone)
 
     print(f"  sparkle: opacity {opacity:.3f} (colour {colour_opacity:.3f}), white level {white:.0f}")
     return {"alpha": alpha, "white": white, "calpha": calpha, "seam": seam, "cseam": seam.reshape(half, 2, half, 2).any((1, 3)),
@@ -226,10 +249,10 @@ def remove_mark(data, mark):
     box = (slice(MARK_Y, MARK_Y + MARK), slice(MARK_X, MARK_X + MARK))
     cbox = (slice(MARK_Y // 2, (MARK_Y + MARK) // 2), slice(MARK_X // 2, (MARK_X + MARK) // 2))
     level = float(y[box].mean())
-    clean = unblend(y[box], mark["alpha"], mark["white"], mark["seam"], 1.0).astype(np.float32)
+    clean = unblend(y[box], mark["alpha"], mark["white"], mark["seam"], SEAM_SIGMA).astype(np.float32)
     y[box] = np.clip(clean - outline_for(mark, level) + 0.5, 0, 255).astype(np.uint8)
-    u[cbox] = unblend(u[cbox], mark["calpha"], 128.0, mark["cseam"], 0.7)
-    v[cbox] = unblend(v[cbox], mark["calpha"], 128.0, mark["cseam"], 0.7)
+    u[cbox] = unblend(u[cbox], mark["calpha"], 128.0, mark["cseam"], SEAM_SIGMA / 2)
+    v[cbox] = unblend(v[cbox], mark["calpha"], 128.0, mark["cseam"], SEAM_SIGMA / 2)
     return frame
 
 
@@ -238,59 +261,57 @@ def resample(plane, box, size):
     return np.asarray(Image.fromarray(np.ascontiguousarray(plane)).resize(size, Image.LANCZOS, box=box))
 
 
-def export_frames(raw, count, folder, size):
+def export_frames(film, folder, size):
     """Saves every frame of the cleaned film as a numbered WebP picture: 0000.webp, 0001.webp..."""
     kind, width, height, quality = SIZES[size]
     folder.mkdir(parents=True, exist_ok=True)
-    source = f"{width}x{H}" if kind == "strip" else f"{W}x{H}"
+    source = f"{width}x{height}" if kind == "strip" else f"{W}x{H}"
     command = [
         "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", source, "-r", str(FPS), "-i", "-",
-        # The film's colours are BT.601, limited range: say so, so they convert to the same RGB.
-        "-vf", f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range=tv",
+        "-vf", f"scale={width}:{height}:flags=lanczos:{COLOURS}",
         "-c:v", "libwebp", "-quality", str(quality), "-compression_level", "5",
         "-start_number", "0", str(folder / "%04d.webp"),
     ]
     process = subprocess.Popen(command, stdin=subprocess.PIPE)
-    film = np.memmap(raw, np.uint8, "r", shape=(count, FRAME_BYTES))
-    for index in range(count):
+    count = 0
+    for index, frame in enumerate(film):
         if kind == "strip":
-            y, u, v = planes(np.asarray(film[index]))
-            zoom = opening_zoom(index)
-            if zoom > 1.0001:
-                # Zoomed: take a smaller region round the same centre and enlarge it to the strip.
-                cw, ch = width / zoom, H / zoom
-                left = min(max(focus_at(index) * W - cw / 2, 0), W - cw)
-                top = (H - ch) / 2
-                strip = [resample(y, (left, top, left + cw, top + ch), (width, H))]
-                half = (left / 2, top / 2, (left + cw) / 2, (top + ch) / 2)
-                strip += [resample(u, half, (width // 2, H // 2)), resample(v, half, (width // 2, H // 2))]
-            else:
-                # The strip's left edge, on an even pixel so the colour planes line up.
-                left = round(min(max(focus_at(index) * W - width / 2, 0), W - width) / 2) * 2
-                strip = [y[:, left:left + width], u[:, left // 2:(left + width) // 2], v[:, left // 2:(left + width) // 2]]
+            # The region of the film the strip shows: the film's height (less, while the opening
+            # zooms past its black bars), the strip's shape, centred on what to keep in view.
+            y, u, v = planes(frame)
+            ch = H / opening_zoom(index)
+            cw = ch * width / height
+            left = min(max(focus_at(index) * W - cw / 2, 0), W - cw)
+            top = (H - ch) / 2
+            half = (left / 2, top / 2, (left + cw) / 2, (top + ch) / 2)
+            strip = [resample(y, (left, top, left + cw, top + ch), (width, height)),
+                     resample(u, half, (width // 2, height // 2)), resample(v, half, (width // 2, height // 2))]
             process.stdin.write(b"".join(np.ascontiguousarray(plane).tobytes() for plane in strip))
         else:
-            process.stdin.write(film[index].tobytes())
+            process.stdin.write(frame.tobytes())
+        count += 1
     process.stdin.close()
     if process.wait():
         raise RuntimeError(f"saving the frames for {folder.name} failed")
+    return count
 
 
-def build_hero(hero_dir, work):
+def cleaned(mark):
+    """The film's frames, one at a time, with the sparkle taken out. (A 4K film is 4.5 GB as raw
+    frames, so it is decoded again for each set of pictures rather than kept.)"""
+    for data in frames(SOURCE):
+        yield remove_mark(data, mark)
+
+
+def build_hero(hero_dir):
     print("  measuring the sparkle")
     mark = measure_mark(SOURCE)
-    raw = work / "film.yuv"
     count = 0
-    with open(raw, "wb") as out:
-        for data in frames(SOURCE):
-            out.write(remove_mark(data, mark).tobytes())
-            count += 1
-    print(f"  {count} frames, cuts at {CUTS}")
     for size, (_, width, height, _) in SIZES.items():
         folder = hero_dir / f"frames{size}"
-        export_frames(raw, count, folder, size)
+        count = export_frames(cleaned(mark), folder, size)
         total = sum(f.stat().st_size for f in folder.iterdir())
-        print(f"  frames{size}: {width}x{height}, {total / 1e6:.1f} MB")
+        print(f"  frames{size}: {count} frames, {width}x{height}, {total / 1e6:.1f} MB")
     (hero_dir / "film.json").write_text(json.dumps({
         "fps": FPS,
         "frames": count,
@@ -330,8 +351,7 @@ def main():
     for folder in (hero_dir, stills_dir):
         folder.mkdir(parents=True, exist_ok=True)
     print("Hero film")
-    with tempfile.TemporaryDirectory() as work:
-        build_hero(hero_dir, Path(work))
+    build_hero(hero_dir)
     print("Stills")
     build_stills(stills_dir)
     print("Map")

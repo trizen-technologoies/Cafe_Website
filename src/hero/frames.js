@@ -13,20 +13,27 @@ import { smallScreen } from '../lib/motion.js';
  * and only the frames around the current one are decoded, ahead of time and off the main thread
  * (decoding from file data does that; decoding from an <img> would block the page each time).
  *
- * Three sets of pictures (see scripts/prepare_media.py): full size for computers, smaller for
- * small landscape screens, and for a phone held upright an upright strip of the film's full height
- * that follows the subject, so it shows every pixel the film has there.
+ * Four sets of pictures, all from the 4K film (see scripts/prepare_media.py): full 4K for screens
+ * that can show it, 1920 for other computers, smaller for small landscape screens, and for a phone
+ * held upright an upright strip that follows the subject. Each decoded 4K frame takes 33 MB, so far
+ * fewer of those are held ready at once.
  */
 const SETS = {
-  '': { ahead: 16, behind: 8, keep: 26 }, // 1920x1080: about 215 MB decoded at most
-  '-sm': { ahead: 20, behind: 8, keep: 36 },
-  '-tall': { ahead: 20, behind: 8, keep: 36 },
+  '-4k': { ahead: 8, behind: 3, keep: 12 }, // 3840x2160: about 400 MB decoded at most
+  '': { ahead: 16, behind: 8, keep: 26 }, // 1920x1080: about 215 MB
+  '-sm': { ahead: 20, behind: 8, keep: 36 }, // 1280x720: about 130 MB
+  '-tall': { ahead: 16, behind: 6, keep: 24 }, // 972x1620: about 150 MB
 };
 
-/** Which set of pictures suits this screen. */
+/**
+ * Which set of pictures suits this screen: the largest it can actually show. The film covers the
+ * screen, so it is drawn at least as wide as the screen and at least as wide as a 16:9 picture as
+ * tall as the screen; past about 2200 screen pixels of that, the 4K set shows more than 1920 can.
+ */
 export function filmSize() {
-  if (!smallScreen()) return '';
-  return innerWidth < innerHeight ? '-tall' : '-sm';
+  if (smallScreen()) return innerWidth < innerHeight ? '-tall' : '-sm';
+  const across = Math.max(innerWidth, (innerHeight * 16) / 9) * devicePixelRatio;
+  return across > 2200 ? '-4k' : '';
 }
 
 export class FilmFrames {

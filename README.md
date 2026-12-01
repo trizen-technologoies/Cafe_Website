@@ -17,7 +17,7 @@ The opening is one short film, used exactly as made: a man comes in out of the r
 
 The film is a sequence of pictures, one per frame, drawn to a canvas (`src/hero/frames.js`). Showing a picture is instant in either direction, where seeking inside a video file is not, so scrubbing stays smooth. Between two frames the canvas blends them, so slow scrolling glides; when the scroll stops, the film settles on a whole frame. Frames load coarse to fine, so the whole film can be scrubbed almost at once and sharpens as it arrives, and only the frames near the current one are decoded, in the background.
 
-There are three sets of pictures: full size (1920 px) for computers, so the film is drawn at its real size rather than stretched; 1280 px for small landscape screens; and for phones held upright, an upright strip of the film's full height that follows the subject, so a phone gets every pixel the film has there. The words over the film, which part of the film each line holds for, and where it sits, are in `COPY` at the top of `src/hero/hero.js`. Which part of each shot to keep in view on a narrow screen (and where the phone strip is cut) is `FOCUS` in `scripts/prepare_media.py`. How many screens the film takes is `--hero-screens` in `src/styles/main.css`. With reduced motion turned on, each line shows a still instead of the moving film.
+The pictures come from the 4K version of the film, in four sets, and each screen gets the largest set it can actually show: full 4K (3840 px) for screens wider than about 2200 device pixels, such as 4K monitors and MacBooks; 1920 px for other computers; 1280 px for small landscape screens; and for phones held upright, a 972 x 1620 upright strip that follows the subject. Sending a screen more pixels than it has would not show more, and would make scrolling heavier. The words over the film, which part of the film each line holds for, and where it sits, are in `COPY` at the top of `src/hero/hero.js`. Which part of each shot to keep in view on a narrow screen (and where the phone strip is cut) is `FOCUS` in `scripts/prepare_media.py`. How many screens the film takes is `--hero-screens` in `src/styles/main.css`. With reduced motion turned on, each line shows a still instead of the moving film.
 
 ## Where things live
 
@@ -28,7 +28,7 @@ There are three sets of pictures: full size (1920 px) for computers, so the film
 | `src/hero/` | The opening: the film player, its stops and words, and the rain and handwriting effects |
 | `src/sections/` | The menu, reservations and visit sections |
 | `src/data/menu.js` | Dishes, prices, allergens and opening hours |
-| `media/source/` | The opening film, kept exactly as it came from Gemini, and the OpenStreetMap data for the map |
+| `media/source/` | The opening film in 4K (used) and as first downloaded from Gemini in 1080p, and the OpenStreetMap data for the map |
 | `media/flow/` | The clips of the earlier opening (no longer used) |
 | `media/concept/` | Source stills, kept exactly as they came from ChatGPT |
 | `public/media/` | Web-ready media, generated from `media/` |
@@ -37,10 +37,10 @@ There are three sets of pictures: full size (1920 px) for computers, so the film
 
 ## Changing media
 
-Replace `media/source/morrow-hero.mp4` or a file in `media/concept`, then run `npm run media`. This needs ffmpeg, and Python with numpy, Pillow and scipy. It takes about two minutes. It:
+Replace `media/source/morrow-hero-4k.mp4` or a file in `media/concept`, then run `npm run media`. This needs ffmpeg, and Python with numpy, Pillow and scipy. It takes about fifteen minutes, most of it saving the 4K pictures. It:
 
 - removes the Gemini sparkle from the corner of the film. Rather than blurring over it, it measures the sparkle's exact transparency from the film itself and reverses the blend, which gives back the picture underneath
-- saves every frame as a WebP picture, in three sets: 1920 px wide for computers (about 20 MB in all), 1280 px for small landscape screens (about 11 MB), and a 648 x 1080 upright strip that follows the subject, for phones held upright (about 7 MB)
+- saves every frame as a WebP picture, in four sets: full 4K for large and high-resolution screens, 1920 px for other computers, 1280 px for small landscape screens, and a 972 x 1620 upright strip that follows the subject, for phones held upright. For phones the opening also starts zoomed just past the film's black cinema bars, easing back out as the scene brightens
 - writes `film.json`, which tells the site how many frames there are and where the film cuts
 - draws the Visit section's map from real OpenStreetMap data for the streets around Bond Street. Morrow is fictional, so Hinde Street is labelled Larkspur Row and the pin sits on its corner; the gold walk from Bond Street station follows the real streets. To change the area or the café's street, see the settings at the top of `scripts/build_map.py`
 
