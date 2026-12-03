@@ -1335,7 +1335,11 @@ figcaption span {
   font-family: var(--display);
   font-size: clamp(30px, 2.7vw, 42px);
   line-height: 1.08;
-  margin-bottom: 34px;
+  margin-bottom: 30px;
+}
+
+.visit__directions {
+  margin-bottom: 40px;
 }
 
 .visit__hours {
@@ -1357,32 +1361,54 @@ figcaption span {
   color: var(--muted-light);
 }
 
-/* The map: the real streets around Bond Street (scripts/build_map.py), drawn in Morrow's colours.
-   Two layers: the streets, drawn once, and above them the walk and the pulsing pin on a layer of
-   their own, so the pulse never makes the browser redraw the whole map. */
+/* The map card holds two layers. Underneath, the live map (src/sections/map.js). On top, the
+   drawn map of the same streets (scripts/build_map.py), which shows while the live map loads and
+   fades away once it has drawn; if the live map cannot run, the drawn one simply stays. */
 .visit__map {
   position: relative;
+  width: 100%;
   aspect-ratio: 1200 / 1035;
+  max-height: calc(100vh - 120px); /* the whole card fits on a short laptop screen, pin and all */
+  min-height: 320px;
   overflow: hidden;
   border-radius: 6px;
   background: #18120e;
   box-shadow: 0 0 0 1px var(--line-light), 0 30px 70px rgba(0, 0, 0, 0.35);
 }
 
-/* A soft shade round the inside edge, so the streets settle into the card. */
+/* A soft shade round the inside edge, so the streets settle into the card. It sits under the map's
+   buttons and credit (z-index 2). */
 .visit__map::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1;
   border-radius: inherit;
   box-shadow: inset 0 0 60px rgba(8, 6, 5, 0.55);
   pointer-events: none;
 }
 
-.visit__map svg {
+/* Two classes, so MapLibre's own stylesheet (.maplibregl-map { position: relative }), which loads
+   later, cannot pull the live map out of the card. */
+.visit__map > .visit__live,
+.visit__map > .visit__fallback {
+  position: absolute;
+  inset: 0;
+}
+
+.visit__fallback {
+  transition: opacity 0.9s var(--ease);
+}
+
+.visit__map.is-live .visit__fallback {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.visit__fallback svg {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
 }
 
 .map--route {
@@ -1436,8 +1462,7 @@ figcaption span {
 
 .map__street,
 .map__place,
-.map__label,
-.map__station text {
+.map__label {
   paint-order: stroke;
   stroke: #18120e;
   stroke-linejoin: round;
@@ -1478,37 +1503,10 @@ figcaption span {
   fill: rgba(247, 241, 230, 0.3);
 }
 
-.map__route {
-  fill: none;
-  stroke: var(--brass-light);
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.map__route--glow {
-  stroke: rgba(220, 187, 132, 0.2);
-  stroke-width: 16;
-}
-
-.map__station circle {
-  fill: #18120e;
-  stroke: var(--cream);
-  stroke-width: 3;
-}
-
-.map__station .map__station-dot {
-  fill: var(--cream);
-  stroke: none;
-}
-
-.map__station text {
-  font-family: var(--sans);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  fill: rgba(247, 241, 230, 0.78);
-  stroke-width: 5;
+/* The drawn map shows only the café's spot, like the live map: no walk from the station. */
+.map__route,
+.map__station {
+  display: none;
 }
 
 .map__pin circle {
@@ -1542,6 +1540,105 @@ figcaption span {
   font-size: 46px;
   fill: var(--cream);
   stroke-width: 7;
+}
+
+/* The live map's pin: a card with the café's name and street, floating above a dot with a slow
+   pulse. The pulse runs only while the map is on screen. */
+.pin {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+}
+
+.pin__card {
+  padding: 10px 16px 11px;
+  border: 1px solid rgba(220, 187, 132, 0.42);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--cream);
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.pin__card strong {
+  display: block;
+  font: 400 28px/1 var(--display);
+}
+
+.pin__card span {
+  display: block;
+  margin-top: 7px;
+  font: 600 10px/1 var(--sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--brass-light);
+}
+
+.pin__dot {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--brass-light);
+  box-shadow: 0 0 0 5px rgba(220, 187, 132, 0.3);
+}
+
+.pin__dot::after {
+  content: '';
+  position: absolute;
+  inset: -22px;
+  border-radius: 50%;
+  background: rgba(220, 187, 132, 0.22);
+  animation: ping 2.6s ease-out infinite;
+}
+
+.visit__map:not(.is-onscreen) .pin__dot::after {
+  animation-play-state: paused;
+}
+
+/* MapLibre's buttons, credit and gesture hint, in the card's colours. The credit must stay visible. */
+.visit__map .maplibregl-ctrl-group {
+  background: rgba(23, 17, 13, 0.9);
+}
+
+.visit__map .maplibregl-ctrl-group:not(:empty) {
+  box-shadow: 0 0 0 1px var(--line-light);
+}
+
+.visit__map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line-light);
+}
+
+.visit__map .maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: rgba(220, 187, 132, 0.14);
+}
+
+.visit__map .maplibregl-ctrl-icon,
+.visit__map .maplibregl-ctrl-attrib-button {
+  filter: invert(0.94);
+}
+
+.visit__map .maplibregl-ctrl.maplibregl-ctrl-attrib,
+.visit__map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: rgba(23, 17, 13, 0.86);
+  color: var(--muted-light);
+  font: 11px/18px var(--sans);
+}
+
+.visit__map .maplibregl-ctrl-attrib a {
+  color: var(--muted-light);
+}
+
+.visit__map .maplibregl-ctrl-attrib a:hover {
+  color: var(--cream);
+}
+
+.visit__map .maplibregl-cooperative-gesture-screen {
+  background: rgba(14, 10, 8, 0.6);
+  color: var(--cream);
+  font: italic 400 clamp(18px, 1.6vw, 24px) / 1.3 var(--serif);
+  text-align: center;
 }
 
 /* ---------- Closing ---------- */
@@ -1828,6 +1925,11 @@ figcaption span {
     font-size: 48px;
   }
 
+  /* Taller on phones, so the tilted view of the street has room above the pin. */
+  .visit__map {
+    aspect-ratio: 5 / 6;
+  }
+
   .folio__aside {
     display: none;
   }
@@ -1849,7 +1951,16 @@ figcaption span {
 
 @media (prefers-reduced-motion: reduce) {
   .visit__status.is-open i,
-  .map__pin .map__pulse {
+  .map__pin .map__pulse,
+  .pin__dot::after {
     animation: none;
+  }
+
+  .pin__dot::after {
+    opacity: 0;
+  }
+
+  .visit__fallback {
+    transition: none;
   }
 }

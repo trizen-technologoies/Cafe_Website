@@ -141,12 +141,23 @@
           <h2 class="visit__title" id="visit-title" data-rise>Find the<br /><em>warm window.</em></h2>
           <p class="visit__status" data-open-status></p>
           <address>14 Larkspur Row<br />London<br />W1 7MR</address>
+          <a class="button button--light visit__directions" href="https://www.google.com/maps/dir/?api=1&amp;destination=51.516948,-0.151298" target="_blank" rel="noopener" data-magnetic>
+            <span>Get directions
+              <svg viewBox="0 0 24 12" width="24" height="12" fill="none" stroke="currentColor" aria-hidden="true"><path d="M0 6h23M17.5.5 23 6l-5.5 5.5" /></svg>
+            </span>
+            <span class="visually-hidden"> (opens Google Maps in a new tab)</span>
+          </a>
           <table class="visit__hours" data-hours>
             <tbody></tbody>
           </table>
         </div>
-        <!-- A map of the real streets around Bond Street, built by scripts/build_map.py and loaded as the section nears. -->
-        <div class="visit__map" data-map></div>
+        <!-- The live map (src/sections/map.js: MapLibre GL, OpenFreeMap tiles), over the drawn map of
+             the same streets (scripts/build_map.py), which shows until the live map has drawn. Both
+             load only as the section nears. -->
+        <div class="visit__map" data-map>
+          <div class="visit__live" data-map-live></div>
+          <div class="visit__fallback" data-map-fallback></div>
+        </div>
       </section>
 
       <section class="close" id="trizen" data-tone="light" aria-label="Built by Trizen">
